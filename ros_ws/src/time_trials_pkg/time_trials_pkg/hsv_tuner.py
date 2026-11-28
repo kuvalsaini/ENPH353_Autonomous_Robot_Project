@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""
+Live HSV threshold tuner.
+
+Subscribes to the camera and shows the frame next to the HSV mask, with
+sliders for the thresholds. Drive the robot around (e.g. teleop) while
+tuning to check the values hold up on curves and in shadows.
+
+Keys (with the tuner window focused):
+    p    print the current values, ready to paste into lane_detector.py
+    s    save the current raw frame to save_dir (default nn_training/images)
+    Esc  quit
+"""
+
+import os
+import time
+
+import cv2
+import numpy as np
+import rclpy
+from cv_bridge import CvBridge, CvBridgeError
+from rclpy.node import Node
+from sensor_msgs.msg import Image
+
+from time_trials_pkg import lane_detector
+
+WINDOW = 'HSV Tuner'
+DEFAULT_SAVE_DIR = '~/2026_competition_ws/nn_training/images'
+
+# (name, max, initial) -- OpenCV hue only goes to 179
+SLIDERS = [
+    ('LowerH', 179, lane_detector.H_MIN),
+    ('UpperH', 179, lane_detector.H_MAX),
+    ('LowerS', 255, lane_detector.S_MIN),
+    ('UpperS', 255, lane_detector.S_MAX),
+    ('LowerV', 255, lane_detector.V_MIN),
+    ('UpperV', 255, lane_detector.V_MAX),
+    ('Blur', 10, 0),  # median blur kernel = 2*value + 1, 0 = off
+    ('Row', 479, lane_detector.PIXEL_ROW),  # band centre, counted from the bottom
+    ('Band', 100, lane_detector.BAND_HEIGHT),  # rows in the band
+]
+
+
+class HSVTuner(Node):
+    def __init__(self):
+        super().__init__('hsv_tuner')
+        self.save_dir = os.path.expanduser(
+            self.declare_parameter('save_dir', DEFAULT_SAVE_DIR).value)
+
+        self.bridge = CvBridge()
+        self.frame = None
+        self.create_subscription(Image, '/camera/image_raw', self.image_callback, 1)
+
+        cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
+        for name, maximum, initial in SLIDERS:
+            cv2.createTrackbar(name, WINDOW, initial, maximum, lambda _: None)
+
+        # GUI runs on a timer so it never blocks the camera callback
+        self.create_timer(1 / 30, self.update_gui)
+        self.get_logger().info('Keys: p = print values, s = save frame, Esc = quit')
+
+    def image_callback(self, msg):
+        try:
+            self.frame = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
+        except CvBridgeError as e:
+            self.get_logger().error(str(e))
+
+    def read_sliders(self):
+        return {name: cv2.getTrackbarPos(name, WINDOW) for name, _, _ in SLIDERS}
+
+    def update_gui(self):
+        key = cv2.waitKey(1) & 0xFF
+        if key == 27:  # Esc
+            raise SystemExit
+
+        if self.frame is None:
+            return
+
+        v = self.read_sliders()
+        image = self.frame
+        if v['Blur'] > 0:
+            image = cv2.medianBlur(image, 2 * v['Blur'] + 1)
+
+        hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+        lower = np.array([v['LowerH'], v['LowerS'], v['LowerV']])
+        upper = np.array([v['UpperH'], v['UpperS'], v['UpperV']])
+        mask = cv2.inRange(hsv, lower, upper)
+
+        # show what passes the mask in colour, next to the full frame
+        kept = cv2.bitwise_and(image, image, mask=mask)
+        view = np.hstack([image, kept])
+
+        # run the same band scan the driver uses
+        h, w = image.shape[:2]
+        top, bottom = lane_detector.band_limits(h, v['Row'], v['Band'])
+        centre, runs = lane_detector.scan_band(mask[top:bottom], top)
+
+        # band outline (red) on both halves
+        cv2.line(view, (0, top), (2 * w, top), (0, 0, 255), 1)
+        cv2.line(view, (0, bottom - 1), (2 * w, bottom - 1), (0, 0, 255), 1)
+
+        # per row: road edges (blue) and row middle (yellow) on the mask side
+        for y, start, end in runs:
+            cv2.circle(view, (w + start, y), 2, (255, 0, 0), -1)
+            cv2.circle(view, (w + end, y), 2, (255, 0, 0), -1)
+            cv2.circle(view, (w + (start + end) // 2, y), 1, (0, 255, 255), -1)
+
+        mid_y = (top + bottom) // 2
+        if centre is not None:
+            # median centre the robot steers to (red), plus image centre (white)
+            for x_off in (0, w):
+                cv2.line(view, (x_off + centre, top - 10), (x_off + centre, bottom + 10),
+                         (0, 0, 255), 3)
+                cv2.line(view, (x_off + w // 2, top - 5), (x_off + w // 2, bottom + 5),
+                         (255, 255, 255), 1)
+            status = f'error {w // 2 - centre:+d}px  ({len(runs)}/{bottom - top} rows)'
+        else:
+            status = f'ROAD LOST  ({len(runs)}/{bottom - top} rows)'
+        cv2.putText(view, status, (10, max(20, top - 15)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
+        cv2.putText(view, f'Lower {lower.tolist()}  Upper {upper.tolist()}',
+                    (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+        cv2.imshow(WINDOW, view)
+
+        if key == ord('p'):
+            print(f"\nPIXEL_ROW = {v['Row']}\n"
+                  f"BAND_HEIGHT = {max(1, v['Band'])}\n"
+                  f"H_MIN, H_MAX = {v['LowerH']}, {v['UpperH']}\n"
+                  f"S_MIN, S_MAX = {v['LowerS']}, {v['UpperS']}\n"
+                  f"V_MIN, V_MAX = {v['LowerV']}, {v['UpperV']}\n", flush=True)
+        elif key == ord('s'):
+            os.makedirs(self.save_dir, exist_ok=True)
+            path = os.path.join(self.save_dir, f'frame_{time.strftime("%Y%m%d_%H%M%S")}_{int(time.time() * 1000) % 1000:03d}.png')
+            cv2.imwrite(path, self.frame)
+            self.get_logger().info(f'Saved {path}')
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = HSVTuner()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, SystemExit):
+        pass
+    finally:
+        cv2.destroyAllWindows()
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()
