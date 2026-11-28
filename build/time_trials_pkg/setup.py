@@ -1,1 +1,0 @@
-/home/fizzer/2026_competition_ws/src/time_trials_pkg/setup.py
