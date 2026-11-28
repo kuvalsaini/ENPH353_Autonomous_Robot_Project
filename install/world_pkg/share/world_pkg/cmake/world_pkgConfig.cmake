@@ -1,1 +1,0 @@
-/home/fizzer/2026_competition_ws/build/world_pkg/ament_cmake_core/world_pkgConfig.cmake
