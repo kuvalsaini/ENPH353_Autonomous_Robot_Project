@@ -1,0 +1,14 @@
+17:20:17.163: Clue SIZE: 0003
+17:20:17.164: Clue VICTIM: PIT CREQ
+17:20:17.164: Clue CRIME: SABOTAGE
+17:20:17.165: Clue TIME: LAP66
+17:20:17.166: Clue PLACE: DRS ZONE
+17:20:17.166: Clue MOTIVE: FAME N GLORY
+17:20:17.168: Clue WEAPON: TORQUE HEX
+17:20:17.170: Clue BANDIT: DRIFT KING
+17:21:21.337: Message received: AlphaWlf,multi21,0,nothing
+17:21:21.338: Timer started.
+17:21:21.358: First command velocity received.
+17:21:25.352: Message received: AlphaWlf,multi21,-1,nothing
+17:21:25.354: Timer stopped: 3.70 sec sim time (real time: 3.5sec).
+17:21:25.364: Updating story ...

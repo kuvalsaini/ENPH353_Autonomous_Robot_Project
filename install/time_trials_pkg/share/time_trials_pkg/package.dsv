@@ -1,0 +1,9 @@
+source;share/time_trials_pkg/hook/pythonpath.ps1
+source;share/time_trials_pkg/hook/pythonpath.dsv
+source;share/time_trials_pkg/hook/pythonpath.sh
+source;share/time_trials_pkg/hook/ament_prefix_path.ps1
+source;share/time_trials_pkg/hook/ament_prefix_path.dsv
+source;share/time_trials_pkg/hook/ament_prefix_path.sh
+source;../../build/time_trials_pkg/share/time_trials_pkg/hook/pythonpath_develop.ps1
+source;../../build/time_trials_pkg/share/time_trials_pkg/hook/pythonpath_develop.dsv
+source;../../build/time_trials_pkg/share/time_trials_pkg/hook/pythonpath_develop.sh
