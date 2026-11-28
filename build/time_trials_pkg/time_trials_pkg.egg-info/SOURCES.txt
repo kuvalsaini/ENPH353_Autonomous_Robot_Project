@@ -1,0 +1,13 @@
+package.xml
+setup.cfg
+setup.py
+resource/time_trials_pkg
+time_trials_pkg/__init__.py
+time_trials_pkg/time_trials.py
+time_trials_pkg.egg-info/PKG-INFO
+time_trials_pkg.egg-info/SOURCES.txt
+time_trials_pkg.egg-info/dependency_links.txt
+time_trials_pkg.egg-info/entry_points.txt
+time_trials_pkg.egg-info/requires.txt
+time_trials_pkg.egg-info/top_level.txt
+time_trials_pkg.egg-info/zip-safe

@@ -1,0 +1,482 @@
+[0.472s] DEBUG:colcon:Command line arguments: ['/usr/bin/colcon', 'build', '--symlink-install']
+[0.472s] DEBUG:colcon:Parsed command line arguments: Namespace(log_base=None, log_level=None, verb_name='build', build_base='build', install_base='install', merge_install=False, symlink_install=True, test_result_base=None, continue_on_error=False, executor='parallel', parallel_workers=6, event_handlers=None, ignore_user_meta=False, metas=['./colcon.meta'], base_paths=['.'], packages_ignore=None, packages_ignore_regex=None, paths=None, packages_up_to=None, packages_up_to_regex=None, packages_above=None, packages_above_and_dependencies=None, packages_above_depth=None, packages_select_by_dep=None, packages_skip_by_dep=None, packages_skip_up_to=None, packages_select_build_failed=False, packages_skip_build_finished=False, packages_select_test_failures=False, packages_skip_test_passed=False, packages_select=None, packages_skip=None, packages_select_regex=None, packages_skip_regex=None, packages_start=None, packages_end=None, allow_overriding=[], cmake_args=None, cmake_target=None, cmake_target_skip_unavailable=False, cmake_clean_cache=False, cmake_clean_first=False, cmake_force_configure=False, ament_cmake_args=None, catkin_cmake_args=None, catkin_skip_building_tests=False, mixin_files=None, mixin=None, verb_parser=<colcon_mixin.mixin.mixin_argument.MixinArgumentDecorator object at 0x7a7865c82480>, verb_extension=<colcon_core.verb.build.BuildVerb object at 0x7a7865c820c0>, main=<bound method BuildVerb.main of <colcon_core.verb.build.BuildVerb object at 0x7a7865c820c0>>, mixin_verb=('build',))
+[0.567s] Level 1:colcon.colcon_core.package_discovery:discover_packages(colcon_meta) check parameters
+[0.567s] Level 1:colcon.colcon_core.package_discovery:discover_packages(recursive) check parameters
+[0.567s] Level 1:colcon.colcon_core.package_discovery:discover_packages(ignore) check parameters
+[0.567s] Level 1:colcon.colcon_core.package_discovery:discover_packages(path) check parameters
+[0.567s] Level 1:colcon.colcon_core.package_discovery:discover_packages(colcon_meta) discover
+[0.567s] Level 1:colcon.colcon_core.package_discovery:discover_packages(recursive) discover
+[0.567s] INFO:colcon.colcon_core.package_discovery:Crawling recursively for packages in '/home/fizzer/2026_competition_ws'
+[0.567s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['ignore', 'ignore_ament_install']
+[0.568s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'ignore'
+[0.568s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'ignore_ament_install'
+[0.568s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['colcon_pkg']
+[0.568s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'colcon_pkg'
+[0.568s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['colcon_meta']
+[0.568s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'colcon_meta'
+[0.568s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['ros']
+[0.568s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'ros'
+[0.592s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['cmake', 'python']
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'cmake'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'python'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extensions ['python_setup_py']
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(.) by extension 'python_setup_py'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(build) by extensions ['ignore', 'ignore_ament_install']
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(build) by extension 'ignore'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(build) ignored
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(install) by extensions ['ignore', 'ignore_ament_install']
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(install) by extension 'ignore'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(install) ignored
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(log) by extensions ['ignore', 'ignore_ament_install']
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(log) by extension 'ignore'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(log) ignored
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extensions ['ignore', 'ignore_ament_install']
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'ignore'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'ignore_ament_install'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extensions ['colcon_pkg']
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'colcon_pkg'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extensions ['colcon_meta']
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'colcon_meta'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extensions ['ros']
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'ros'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extensions ['cmake', 'python']
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'cmake'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'python'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extensions ['python_setup_py']
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src) by extension 'python_setup_py'
+[0.593s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extensions ['ignore', 'ignore_ament_install']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extension 'ignore'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extension 'ignore_ament_install'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extensions ['colcon_pkg']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extension 'colcon_pkg'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extensions ['colcon_meta']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extension 'colcon_meta'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extensions ['ros']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extension 'ros'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extensions ['cmake', 'python']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extension 'cmake'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extension 'python'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extensions ['python_setup_py']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition) by extension 'python_setup_py'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extensions ['ignore', 'ignore_ament_install']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extension 'ignore'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extension 'ignore_ament_install'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extensions ['colcon_pkg']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extension 'colcon_pkg'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extensions ['colcon_meta']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extension 'colcon_meta'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extensions ['ros']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extension 'ros'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extensions ['cmake', 'python']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extension 'cmake'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extension 'python'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extensions ['python_setup_py']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src) by extension 'python_setup_py'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/bringup_nodes) by extensions ['ignore', 'ignore_ament_install']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/bringup_nodes) by extension 'ignore'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/bringup_nodes) by extension 'ignore_ament_install'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/bringup_nodes) by extensions ['colcon_pkg']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/bringup_nodes) by extension 'colcon_pkg'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/bringup_nodes) by extensions ['colcon_meta']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/bringup_nodes) by extension 'colcon_meta'
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/bringup_nodes) by extensions ['ros']
+[0.594s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/bringup_nodes) by extension 'ros'
+[0.599s] DEBUG:colcon.colcon_core.package_identification:Package 'src/2026_competition/src/bringup_nodes' with type 'ros.ament_python' and name 'bringup_nodes'
+[0.599s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/custom_plugins) by extensions ['ignore', 'ignore_ament_install']
+[0.599s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/custom_plugins) by extension 'ignore'
+[0.599s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/custom_plugins) by extension 'ignore_ament_install'
+[0.599s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/custom_plugins) by extensions ['colcon_pkg']
+[0.599s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/custom_plugins) by extension 'colcon_pkg'
+[0.599s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/custom_plugins) by extensions ['colcon_meta']
+[0.599s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/custom_plugins) by extension 'colcon_meta'
+[0.599s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/custom_plugins) by extensions ['ros']
+[0.599s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/custom_plugins) by extension 'ros'
+[0.600s] DEBUG:colcon.colcon_core.package_identification:Package 'src/2026_competition/src/custom_plugins' with type 'ros.ament_cmake' and name 'custom_plugins'
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/my_robot_bringup) by extensions ['ignore', 'ignore_ament_install']
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/my_robot_bringup) by extension 'ignore'
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/my_robot_bringup) by extension 'ignore_ament_install'
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/my_robot_bringup) by extensions ['colcon_pkg']
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/my_robot_bringup) by extension 'colcon_pkg'
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/my_robot_bringup) by extensions ['colcon_meta']
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/my_robot_bringup) by extension 'colcon_meta'
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/my_robot_bringup) by extensions ['ros']
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/my_robot_bringup) by extension 'ros'
+[0.600s] DEBUG:colcon.colcon_core.package_identification:Package 'src/2026_competition/src/my_robot_bringup' with type 'ros.ament_cmake' and name 'my_robot_bringup'
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/score_tracker_pkg) by extensions ['ignore', 'ignore_ament_install']
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/score_tracker_pkg) by extension 'ignore'
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/score_tracker_pkg) by extension 'ignore_ament_install'
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/score_tracker_pkg) by extensions ['colcon_pkg']
+[0.600s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/score_tracker_pkg) by extension 'colcon_pkg'
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/score_tracker_pkg) by extensions ['colcon_meta']
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/score_tracker_pkg) by extension 'colcon_meta'
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/score_tracker_pkg) by extensions ['ros']
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/score_tracker_pkg) by extension 'ros'
+[0.601s] DEBUG:colcon.colcon_core.package_identification:Package 'src/2026_competition/src/score_tracker_pkg' with type 'ros.ament_python' and name 'score_tracker_pkg'
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/world_pkg) by extensions ['ignore', 'ignore_ament_install']
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/world_pkg) by extension 'ignore'
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/world_pkg) by extension 'ignore_ament_install'
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/world_pkg) by extensions ['colcon_pkg']
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/world_pkg) by extension 'colcon_pkg'
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/world_pkg) by extensions ['colcon_meta']
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/world_pkg) by extension 'colcon_meta'
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/world_pkg) by extensions ['ros']
+[0.601s] Level 1:colcon.colcon_core.package_identification:_identify(src/2026_competition/src/world_pkg) by extension 'ros'
+[0.602s] DEBUG:colcon.colcon_core.package_identification:Package 'src/2026_competition/src/world_pkg' with type 'ros.ament_cmake' and name 'world_pkg'
+[0.602s] Level 1:colcon.colcon_core.package_identification:_identify(src/my_robot_pkg) by extensions ['ignore', 'ignore_ament_install']
+[0.602s] Level 1:colcon.colcon_core.package_identification:_identify(src/my_robot_pkg) by extension 'ignore'
+[0.602s] Level 1:colcon.colcon_core.package_identification:_identify(src/my_robot_pkg) by extension 'ignore_ament_install'
+[0.602s] Level 1:colcon.colcon_core.package_identification:_identify(src/my_robot_pkg) by extensions ['colcon_pkg']
+[0.602s] Level 1:colcon.colcon_core.package_identification:_identify(src/my_robot_pkg) by extension 'colcon_pkg'
+[0.602s] Level 1:colcon.colcon_core.package_identification:_identify(src/my_robot_pkg) by extensions ['colcon_meta']
+[0.602s] Level 1:colcon.colcon_core.package_identification:_identify(src/my_robot_pkg) by extension 'colcon_meta'
+[0.602s] Level 1:colcon.colcon_core.package_identification:_identify(src/my_robot_pkg) by extensions ['ros']
+[0.602s] Level 1:colcon.colcon_core.package_identification:_identify(src/my_robot_pkg) by extension 'ros'
+[0.602s] DEBUG:colcon.colcon_core.package_identification:Package 'src/my_robot_pkg' with type 'ros.ament_cmake' and name 'my_robot_pkg'
+[0.602s] Level 1:colcon.colcon_core.package_discovery:discover_packages(recursive) using defaults
+[0.602s] Level 1:colcon.colcon_core.package_discovery:discover_packages(ignore) discover
+[0.602s] Level 1:colcon.colcon_core.package_discovery:discover_packages(ignore) using defaults
+[0.602s] Level 1:colcon.colcon_core.package_discovery:discover_packages(path) discover
+[0.602s] Level 1:colcon.colcon_core.package_discovery:discover_packages(path) using defaults
+[0.642s] Level 1:colcon.colcon_core.package_discovery:discover_packages(prefix_path) check parameters
+[0.642s] Level 1:colcon.colcon_core.package_discovery:discover_packages(prefix_path) discover
+[0.649s] DEBUG:colcon.colcon_installed_package_information.package_discovery:Found 369 installed packages in /opt/ros/jazzy
+[0.651s] Level 1:colcon.colcon_core.package_discovery:discover_packages(prefix_path) using defaults
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'bringup_nodes' build argument 'cmake_args' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'bringup_nodes' build argument 'cmake_target' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'bringup_nodes' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'bringup_nodes' build argument 'cmake_clean_cache' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'bringup_nodes' build argument 'cmake_clean_first' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'bringup_nodes' build argument 'cmake_force_configure' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'bringup_nodes' build argument 'ament_cmake_args' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'bringup_nodes' build argument 'catkin_cmake_args' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'bringup_nodes' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.691s] DEBUG:colcon.colcon_core.verb:Building package 'bringup_nodes' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/fizzer/2026_competition_ws/build/bringup_nodes', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/fizzer/2026_competition_ws/install/bringup_nodes', 'merge_install': False, 'path': '/home/fizzer/2026_competition_ws/src/2026_competition/src/bringup_nodes', 'symlink_install': True, 'test_result_base': None}
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'custom_plugins' build argument 'cmake_args' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'custom_plugins' build argument 'cmake_target' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'custom_plugins' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'custom_plugins' build argument 'cmake_clean_cache' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'custom_plugins' build argument 'cmake_clean_first' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'custom_plugins' build argument 'cmake_force_configure' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'custom_plugins' build argument 'ament_cmake_args' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'custom_plugins' build argument 'catkin_cmake_args' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'custom_plugins' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.691s] DEBUG:colcon.colcon_core.verb:Building package 'custom_plugins' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/fizzer/2026_competition_ws/build/custom_plugins', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/fizzer/2026_competition_ws/install/custom_plugins', 'merge_install': False, 'path': '/home/fizzer/2026_competition_ws/src/2026_competition/src/custom_plugins', 'symlink_install': True, 'test_result_base': None}
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'my_robot_pkg' build argument 'cmake_args' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'my_robot_pkg' build argument 'cmake_target' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'my_robot_pkg' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'my_robot_pkg' build argument 'cmake_clean_cache' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'my_robot_pkg' build argument 'cmake_clean_first' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'my_robot_pkg' build argument 'cmake_force_configure' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'my_robot_pkg' build argument 'ament_cmake_args' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'my_robot_pkg' build argument 'catkin_cmake_args' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'my_robot_pkg' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.691s] DEBUG:colcon.colcon_core.verb:Building package 'my_robot_pkg' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/fizzer/2026_competition_ws/build/my_robot_pkg', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/fizzer/2026_competition_ws/install/my_robot_pkg', 'merge_install': False, 'path': '/home/fizzer/2026_competition_ws/src/my_robot_pkg', 'symlink_install': True, 'test_result_base': None}
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'score_tracker_pkg' build argument 'cmake_args' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'score_tracker_pkg' build argument 'cmake_target' from command line to 'None'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'score_tracker_pkg' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.691s] Level 5:colcon.colcon_core.verb:set package 'score_tracker_pkg' build argument 'cmake_clean_cache' from command line to 'False'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'score_tracker_pkg' build argument 'cmake_clean_first' from command line to 'False'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'score_tracker_pkg' build argument 'cmake_force_configure' from command line to 'False'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'score_tracker_pkg' build argument 'ament_cmake_args' from command line to 'None'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'score_tracker_pkg' build argument 'catkin_cmake_args' from command line to 'None'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'score_tracker_pkg' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.692s] DEBUG:colcon.colcon_core.verb:Building package 'score_tracker_pkg' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/fizzer/2026_competition_ws/build/score_tracker_pkg', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/fizzer/2026_competition_ws/install/score_tracker_pkg', 'merge_install': False, 'path': '/home/fizzer/2026_competition_ws/src/2026_competition/src/score_tracker_pkg', 'symlink_install': True, 'test_result_base': None}
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'world_pkg' build argument 'cmake_args' from command line to 'None'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'world_pkg' build argument 'cmake_target' from command line to 'None'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'world_pkg' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'world_pkg' build argument 'cmake_clean_cache' from command line to 'False'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'world_pkg' build argument 'cmake_clean_first' from command line to 'False'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'world_pkg' build argument 'cmake_force_configure' from command line to 'False'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'world_pkg' build argument 'ament_cmake_args' from command line to 'None'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'world_pkg' build argument 'catkin_cmake_args' from command line to 'None'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'world_pkg' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.692s] DEBUG:colcon.colcon_core.verb:Building package 'world_pkg' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/fizzer/2026_competition_ws/build/world_pkg', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/fizzer/2026_competition_ws/install/world_pkg', 'merge_install': False, 'path': '/home/fizzer/2026_competition_ws/src/2026_competition/src/world_pkg', 'symlink_install': True, 'test_result_base': None}
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'my_robot_bringup' build argument 'cmake_args' from command line to 'None'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'my_robot_bringup' build argument 'cmake_target' from command line to 'None'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'my_robot_bringup' build argument 'cmake_target_skip_unavailable' from command line to 'False'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'my_robot_bringup' build argument 'cmake_clean_cache' from command line to 'False'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'my_robot_bringup' build argument 'cmake_clean_first' from command line to 'False'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'my_robot_bringup' build argument 'cmake_force_configure' from command line to 'False'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'my_robot_bringup' build argument 'ament_cmake_args' from command line to 'None'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'my_robot_bringup' build argument 'catkin_cmake_args' from command line to 'None'
+[0.692s] Level 5:colcon.colcon_core.verb:set package 'my_robot_bringup' build argument 'catkin_skip_building_tests' from command line to 'False'
+[0.692s] DEBUG:colcon.colcon_core.verb:Building package 'my_robot_bringup' with the following arguments: {'ament_cmake_args': None, 'build_base': '/home/fizzer/2026_competition_ws/build/my_robot_bringup', 'catkin_cmake_args': None, 'catkin_skip_building_tests': False, 'cmake_args': None, 'cmake_clean_cache': False, 'cmake_clean_first': False, 'cmake_force_configure': False, 'cmake_target': None, 'cmake_target_skip_unavailable': False, 'install_base': '/home/fizzer/2026_competition_ws/install/my_robot_bringup', 'merge_install': False, 'path': '/home/fizzer/2026_competition_ws/src/2026_competition/src/my_robot_bringup', 'symlink_install': True, 'test_result_base': None}
+[0.692s] INFO:colcon.colcon_core.executor:Executing jobs using 'parallel' executor
+[0.694s] DEBUG:colcon.colcon_parallel_executor.executor.parallel:run_until_complete
+[0.695s] INFO:colcon.colcon_ros.task.ament_cmake.build:Building ROS package in '/home/fizzer/2026_competition_ws/src/my_robot_pkg' with build type 'ament_cmake'
+[0.695s] INFO:colcon.colcon_cmake.task.cmake.build:Building CMake package in '/home/fizzer/2026_competition_ws/src/my_robot_pkg'
+[0.705s] INFO:colcon.colcon_core.plugin_system:Skipping extension 'colcon_core.shell.bat': Not used on non-Windows systems
+[0.705s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.705s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.708s] INFO:colcon.colcon_ros.task.ament_python.build:Building ROS package in '/home/fizzer/2026_competition_ws/src/2026_competition/src/bringup_nodes' with build type 'ament_python'
+[0.709s] Level 1:colcon.colcon_core.shell:create_environment_hook('bringup_nodes', 'ament_prefix_path')
+[0.709s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/bringup_nodes/share/bringup_nodes/hook/ament_prefix_path.ps1'
+[0.710s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/bringup_nodes/share/bringup_nodes/hook/ament_prefix_path.dsv'
+[0.711s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/bringup_nodes/share/bringup_nodes/hook/ament_prefix_path.sh'
+[0.712s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.712s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.715s] INFO:colcon.colcon_ros.task.ament_cmake.build:Building ROS package in '/home/fizzer/2026_competition_ws/src/2026_competition/src/custom_plugins' with build type 'ament_cmake'
+[0.715s] INFO:colcon.colcon_cmake.task.cmake.build:Building CMake package in '/home/fizzer/2026_competition_ws/src/2026_competition/src/custom_plugins'
+[0.715s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.716s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.719s] INFO:colcon.colcon_ros.task.ament_python.build:Building ROS package in '/home/fizzer/2026_competition_ws/src/2026_competition/src/score_tracker_pkg' with build type 'ament_python'
+[0.719s] Level 1:colcon.colcon_core.shell:create_environment_hook('score_tracker_pkg', 'ament_prefix_path')
+[0.719s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/share/score_tracker_pkg/hook/ament_prefix_path.ps1'
+[0.720s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/share/score_tracker_pkg/hook/ament_prefix_path.dsv'
+[0.720s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/share/score_tracker_pkg/hook/ament_prefix_path.sh'
+[0.720s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.720s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.723s] INFO:colcon.colcon_ros.task.ament_cmake.build:Building ROS package in '/home/fizzer/2026_competition_ws/src/2026_competition/src/world_pkg' with build type 'ament_cmake'
+[0.723s] INFO:colcon.colcon_cmake.task.cmake.build:Building CMake package in '/home/fizzer/2026_competition_ws/src/2026_competition/src/world_pkg'
+[0.723s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.723s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[0.735s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/my_robot_pkg': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/fizzer/2026_competition_ws/src/my_robot_pkg -DAMENT_CMAKE_SYMLINK_INSTALL=1 -DCMAKE_INSTALL_PREFIX=/home/fizzer/2026_competition_ws/install/my_robot_pkg
+[0.993s] INFO:colcon.colcon_core.task.python.build:Building Python package in '/home/fizzer/2026_competition_ws/src/2026_competition/src/bringup_nodes'
+[0.993s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[0.993s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[1.001s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/custom_plugins': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/fizzer/2026_competition_ws/src/2026_competition/src/custom_plugins -DAMENT_CMAKE_SYMLINK_INSTALL=1 -DCMAKE_INSTALL_PREFIX=/home/fizzer/2026_competition_ws/install/custom_plugins
+[1.221s] INFO:colcon.colcon_core.task.python.build:Building Python package in '/home/fizzer/2026_competition_ws/src/2026_competition/src/score_tracker_pkg'
+[1.221s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[1.221s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[1.231s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/world_pkg': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/fizzer/2026_competition_ws/src/2026_competition/src/world_pkg -DAMENT_CMAKE_SYMLINK_INSTALL=1 -DCMAKE_INSTALL_PREFIX=/home/fizzer/2026_competition_ws/install/world_pkg
+[1.915s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/my_robot_pkg' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/fizzer/2026_competition_ws/src/my_robot_pkg -DAMENT_CMAKE_SYMLINK_INSTALL=1 -DCMAKE_INSTALL_PREFIX=/home/fizzer/2026_competition_ws/install/my_robot_pkg
+[1.915s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/my_robot_pkg': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/fizzer/2026_competition_ws/build/my_robot_pkg -- -j6 -l6
+[1.956s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/my_robot_pkg' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/fizzer/2026_competition_ws/build/my_robot_pkg -- -j6 -l6
+[1.987s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/my_robot_pkg': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/fizzer/2026_competition_ws/build/my_robot_pkg
+[2.020s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/world_pkg' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/fizzer/2026_competition_ws/src/2026_competition/src/world_pkg -DAMENT_CMAKE_SYMLINK_INSTALL=1 -DCMAKE_INSTALL_PREFIX=/home/fizzer/2026_competition_ws/install/world_pkg
+[2.021s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/world_pkg': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/fizzer/2026_competition_ws/build/world_pkg -- -j6 -l6
+[2.070s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/world_pkg' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/fizzer/2026_competition_ws/build/world_pkg -- -j6 -l6
+[2.071s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/world_pkg': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/fizzer/2026_competition_ws/build/world_pkg
+[2.282s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(my_robot_pkg)
+[2.283s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/my_robot_pkg' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/fizzer/2026_competition_ws/build/my_robot_pkg
+[2.301s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_pkg' for CMake module files
+[2.301s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_pkg' for CMake config files
+[2.301s] Level 1:colcon.colcon_core.shell:create_environment_hook('my_robot_pkg', 'cmake_prefix_path')
+[2.302s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/hook/cmake_prefix_path.ps1'
+[2.302s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/hook/cmake_prefix_path.dsv'
+[2.302s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/hook/cmake_prefix_path.sh'
+[2.303s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_pkg/bin'
+[2.304s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_pkg/lib/pkgconfig/my_robot_pkg.pc'
+[2.304s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_pkg/lib/python3.12/site-packages'
+[2.304s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_pkg/bin'
+[2.304s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/package.ps1'
+[2.309s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/package.dsv'
+[2.310s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/package.sh'
+[2.311s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/package.bash'
+[2.312s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/package.zsh'
+[2.314s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/colcon-core/packages/my_robot_pkg)
+[2.315s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(my_robot_pkg)
+[2.315s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_pkg' for CMake module files
+[2.316s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_pkg' for CMake config files
+[2.316s] Level 1:colcon.colcon_core.shell:create_environment_hook('my_robot_pkg', 'cmake_prefix_path')
+[2.316s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/hook/cmake_prefix_path.ps1'
+[2.317s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/hook/cmake_prefix_path.dsv'
+[2.317s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/hook/cmake_prefix_path.sh'
+[2.318s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_pkg/bin'
+[2.318s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_pkg/lib/pkgconfig/my_robot_pkg.pc'
+[2.318s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_pkg/lib/python3.12/site-packages'
+[2.319s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_pkg/bin'
+[2.319s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/package.ps1'
+[2.319s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/package.dsv'
+[2.320s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/package.sh'
+[2.320s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/package.bash'
+[2.321s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/package.zsh'
+[2.321s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/fizzer/2026_competition_ws/install/my_robot_pkg/share/colcon-core/packages/my_robot_pkg)
+[2.322s] INFO:colcon.colcon_ros.task.ament_cmake.build:Building ROS package in '/home/fizzer/2026_competition_ws/src/2026_competition/src/my_robot_bringup' with build type 'ament_cmake'
+[2.322s] INFO:colcon.colcon_cmake.task.cmake.build:Building CMake package in '/home/fizzer/2026_competition_ws/src/2026_competition/src/my_robot_bringup'
+[2.322s] INFO:colcon.colcon_core.shell:Skip shell extension 'powershell' for command environment: Not usable outside of PowerShell
+[2.322s] DEBUG:colcon.colcon_core.shell:Skip shell extension 'dsv' for command environment
+[2.334s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/my_robot_bringup': AMENT_PREFIX_PATH=/home/fizzer/2026_competition_ws/install/my_robot_pkg:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/fizzer/2026_competition_ws/install/my_robot_pkg:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/fizzer/2026_competition_ws/src/2026_competition/src/my_robot_bringup -DAMENT_CMAKE_SYMLINK_INSTALL=1 -DCMAKE_INSTALL_PREFIX=/home/fizzer/2026_competition_ws/install/my_robot_bringup
+[2.405s] DEBUG:colcon.colcon_core.task.python.build:Available setuptools commands: clean, install_egg_info, test, build_scripts, build, develop, sdist, update_catalog, egg_info, dist_info, saveopts, bdist_rpm, init_catalog, bdist_egg, editable_wheel, check, extract_messages, register, bdist_wheel, upload_docs, compile_catalog, install_headers, build_clib, install_data, rotate, install_lib, symlink_data, install_scripts, easy_install, setopt, build_ext, upload, alias, bdist, bdist_dumb, install, build_py
+[2.409s] DEBUG:colcon.colcon_core.task.python.build:Available setuptools commands: clean, install_egg_info, test, build_scripts, build, develop, sdist, update_catalog, egg_info, dist_info, saveopts, bdist_rpm, init_catalog, bdist_egg, editable_wheel, check, extract_messages, register, bdist_wheel, upload_docs, compile_catalog, install_headers, build_clib, install_data, rotate, install_lib, symlink_data, install_scripts, easy_install, setopt, build_ext, upload, alias, bdist, bdist_dumb, install, build_py
+[2.642s] DEBUG:colcon.colcon_core.task.python.build:Available setuptools 'develop' options: --script-dir, --verbose, --editable, --multi-version, --egg-path, --version, --always-unzip, --user, --find-links, --optimize, --help, --build-directory, --index-url, --site-dirs, --uninstall, --exclude-scripts, --quiet, --no-deps, --force-installation-into-system-dir, --no-find-links, --record, --install-dir, --local-snapshots-ok, --always-copy, --allow-hosts, --upgrade, --dry-run, --zip-ok, --no-user-cfg, --prefix, --install-layout
+[2.646s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/score_tracker_pkg': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/fizzer/2026_competition_ws/build/score_tracker_pkg/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/fizzer/2026_competition_ws/install/score_tracker_pkg/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --editable --build-directory /home/fizzer/2026_competition_ws/build/score_tracker_pkg/build --no-deps symlink_data
+[2.647s] DEBUG:colcon.colcon_core.task.python.build:Available setuptools 'develop' options: --script-dir, --verbose, --editable, --multi-version, --egg-path, --version, --always-unzip, --user, --find-links, --optimize, --help, --build-directory, --index-url, --site-dirs, --uninstall, --exclude-scripts, --quiet, --no-deps, --force-installation-into-system-dir, --no-find-links, --record, --install-dir, --local-snapshots-ok, --always-copy, --allow-hosts, --upgrade, --dry-run, --zip-ok, --no-user-cfg, --prefix, --install-layout
+[2.647s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/bringup_nodes': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/fizzer/2026_competition_ws/build/bringup_nodes/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/fizzer/2026_competition_ws/install/bringup_nodes/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --editable --build-directory /home/fizzer/2026_competition_ws/build/bringup_nodes/build --no-deps symlink_data
+[3.315s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(world_pkg)
+[3.316s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/world_pkg' for CMake module files
+[3.318s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/world_pkg' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/fizzer/2026_competition_ws/build/world_pkg
+[3.319s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/world_pkg' for CMake config files
+[3.319s] Level 1:colcon.colcon_core.shell:create_environment_hook('world_pkg', 'cmake_prefix_path')
+[3.320s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/hook/cmake_prefix_path.ps1'
+[3.320s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/hook/cmake_prefix_path.dsv'
+[3.321s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/hook/cmake_prefix_path.sh'
+[3.322s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/world_pkg/bin'
+[3.322s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/world_pkg/lib/pkgconfig/world_pkg.pc'
+[3.322s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/world_pkg/lib/python3.12/site-packages'
+[3.323s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/world_pkg/bin'
+[3.323s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/package.ps1'
+[3.324s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/package.dsv'
+[3.325s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/package.sh'
+[3.326s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/package.bash'
+[3.326s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/package.zsh'
+[3.326s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/fizzer/2026_competition_ws/install/world_pkg/share/colcon-core/packages/world_pkg)
+[3.326s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(world_pkg)
+[3.327s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/world_pkg' for CMake module files
+[3.328s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/world_pkg' for CMake config files
+[3.328s] Level 1:colcon.colcon_core.shell:create_environment_hook('world_pkg', 'cmake_prefix_path')
+[3.328s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/hook/cmake_prefix_path.ps1'
+[3.330s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/hook/cmake_prefix_path.dsv'
+[3.331s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/hook/cmake_prefix_path.sh'
+[3.332s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/world_pkg/bin'
+[3.332s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/world_pkg/lib/pkgconfig/world_pkg.pc'
+[3.332s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/world_pkg/lib/python3.12/site-packages'
+[3.333s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/world_pkg/bin'
+[3.333s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/package.ps1'
+[3.334s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/package.dsv'
+[3.337s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/package.sh'
+[3.338s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/package.bash'
+[3.338s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/world_pkg/share/world_pkg/package.zsh'
+[3.339s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/fizzer/2026_competition_ws/install/world_pkg/share/colcon-core/packages/world_pkg)
+[3.460s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/my_robot_bringup' returned '0': AMENT_PREFIX_PATH=/home/fizzer/2026_competition_ws/install/my_robot_pkg:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/fizzer/2026_competition_ws/install/my_robot_pkg:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/fizzer/2026_competition_ws/src/2026_competition/src/my_robot_bringup -DAMENT_CMAKE_SYMLINK_INSTALL=1 -DCMAKE_INSTALL_PREFIX=/home/fizzer/2026_competition_ws/install/my_robot_bringup
+[3.463s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/my_robot_bringup': AMENT_PREFIX_PATH=/home/fizzer/2026_competition_ws/install/my_robot_pkg:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/fizzer/2026_competition_ws/install/my_robot_pkg:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/fizzer/2026_competition_ws/build/my_robot_bringup -- -j6 -l6
+[3.490s] Level 1:colcon.colcon_core.shell:create_environment_hook('score_tracker_pkg', 'pythonpath_develop')
+[3.490s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/build/score_tracker_pkg/share/score_tracker_pkg/hook/pythonpath_develop.ps1'
+[3.491s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/build/score_tracker_pkg/share/score_tracker_pkg/hook/pythonpath_develop.dsv'
+[3.492s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/build/score_tracker_pkg/share/score_tracker_pkg/hook/pythonpath_develop.sh'
+[3.492s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/score_tracker_pkg' for CMake module files
+[3.493s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/score_tracker_pkg' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/fizzer/2026_competition_ws/build/score_tracker_pkg/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/fizzer/2026_competition_ws/install/score_tracker_pkg/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --editable --build-directory /home/fizzer/2026_competition_ws/build/score_tracker_pkg/build --no-deps symlink_data
+[3.494s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/score_tracker_pkg' for CMake config files
+[3.495s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/lib'
+[3.495s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/bin'
+[3.496s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/lib/pkgconfig/score_tracker_pkg.pc'
+[3.496s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/lib/python3.12/site-packages'
+[3.496s] Level 1:colcon.colcon_core.shell:create_environment_hook('score_tracker_pkg', 'pythonpath')
+[3.496s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/share/score_tracker_pkg/hook/pythonpath.ps1'
+[3.497s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/share/score_tracker_pkg/hook/pythonpath.dsv'
+[3.497s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/share/score_tracker_pkg/hook/pythonpath.sh'
+[3.503s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/bin'
+[3.503s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(score_tracker_pkg)
+[3.504s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/share/score_tracker_pkg/package.ps1'
+[3.506s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/share/score_tracker_pkg/package.dsv'
+[3.507s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/share/score_tracker_pkg/package.sh'
+[3.507s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/share/score_tracker_pkg/package.bash'
+[3.508s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/score_tracker_pkg/share/score_tracker_pkg/package.zsh'
+[3.508s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/fizzer/2026_competition_ws/install/score_tracker_pkg/share/colcon-core/packages/score_tracker_pkg)
+[3.544s] Level 1:colcon.colcon_core.shell:create_environment_hook('bringup_nodes', 'pythonpath_develop')
+[3.545s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/build/bringup_nodes/share/bringup_nodes/hook/pythonpath_develop.ps1'
+[3.545s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/build/bringup_nodes/share/bringup_nodes/hook/pythonpath_develop.dsv'
+[3.546s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/build/bringup_nodes/share/bringup_nodes/hook/pythonpath_develop.sh'
+[3.547s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/bringup_nodes' for CMake module files
+[3.548s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/bringup_nodes' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/fizzer/2026_competition_ws/build/bringup_nodes/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/fizzer/2026_competition_ws/install/bringup_nodes/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --editable --build-directory /home/fizzer/2026_competition_ws/build/bringup_nodes/build --no-deps symlink_data
+[3.548s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/bringup_nodes' for CMake config files
+[3.549s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/bringup_nodes/lib'
+[3.549s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/bringup_nodes/bin'
+[3.549s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/bringup_nodes/lib/pkgconfig/bringup_nodes.pc'
+[3.549s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/bringup_nodes/lib/python3.12/site-packages'
+[3.549s] Level 1:colcon.colcon_core.shell:create_environment_hook('bringup_nodes', 'pythonpath')
+[3.550s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/bringup_nodes/share/bringup_nodes/hook/pythonpath.ps1'
+[3.551s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/bringup_nodes/share/bringup_nodes/hook/pythonpath.dsv'
+[3.551s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/bringup_nodes/share/bringup_nodes/hook/pythonpath.sh'
+[3.552s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/bringup_nodes/bin'
+[3.552s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(bringup_nodes)
+[3.552s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/bringup_nodes/share/bringup_nodes/package.ps1'
+[3.553s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/fizzer/2026_competition_ws/install/bringup_nodes/share/bringup_nodes/package.dsv'
+[3.554s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/bringup_nodes/share/bringup_nodes/package.sh'
+[3.554s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/bringup_nodes/share/bringup_nodes/package.bash'
+[3.556s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/bringup_nodes/share/bringup_nodes/package.zsh'
+[3.556s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/fizzer/2026_competition_ws/install/bringup_nodes/share/colcon-core/packages/bringup_nodes)
+[3.560s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/my_robot_bringup' returned '0': AMENT_PREFIX_PATH=/home/fizzer/2026_competition_ws/install/my_robot_pkg:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/fizzer/2026_competition_ws/install/my_robot_pkg:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/fizzer/2026_competition_ws/build/my_robot_bringup -- -j6 -l6
+[3.560s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/my_robot_bringup': AMENT_PREFIX_PATH=/home/fizzer/2026_competition_ws/install/my_robot_pkg:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/fizzer/2026_competition_ws/install/my_robot_pkg:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/fizzer/2026_competition_ws/build/my_robot_bringup
+[3.821s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(my_robot_bringup)
+[3.821s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_bringup' for CMake module files
+[3.822s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_bringup' for CMake config files
+[3.823s] Level 1:colcon.colcon_core.shell:create_environment_hook('my_robot_bringup', 'cmake_prefix_path')
+[3.823s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/hook/cmake_prefix_path.ps1'
+[3.824s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/my_robot_bringup' returned '0': AMENT_PREFIX_PATH=/home/fizzer/2026_competition_ws/install/my_robot_pkg:${AMENT_PREFIX_PATH} CMAKE_PREFIX_PATH=/home/fizzer/2026_competition_ws/install/my_robot_pkg:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/fizzer/2026_competition_ws/build/my_robot_bringup
+[3.824s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/hook/cmake_prefix_path.dsv'
+[3.824s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/hook/cmake_prefix_path.sh'
+[3.826s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_bringup/bin'
+[3.826s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_bringup/lib/pkgconfig/my_robot_bringup.pc'
+[3.826s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_bringup/lib/python3.12/site-packages'
+[3.827s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_bringup/bin'
+[3.827s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/package.ps1'
+[3.829s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/package.dsv'
+[3.830s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/package.sh'
+[3.832s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/package.bash'
+[3.832s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/package.zsh'
+[3.832s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/colcon-core/packages/my_robot_bringup)
+[3.833s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(my_robot_bringup)
+[3.834s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_bringup' for CMake module files
+[3.835s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_bringup' for CMake config files
+[3.835s] Level 1:colcon.colcon_core.shell:create_environment_hook('my_robot_bringup', 'cmake_prefix_path')
+[3.835s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/hook/cmake_prefix_path.ps1'
+[3.836s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/hook/cmake_prefix_path.dsv'
+[3.837s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/hook/cmake_prefix_path.sh'
+[3.838s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_bringup/bin'
+[3.838s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_bringup/lib/pkgconfig/my_robot_bringup.pc'
+[3.838s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_bringup/lib/python3.12/site-packages'
+[3.839s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/my_robot_bringup/bin'
+[3.839s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/package.ps1'
+[3.840s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/package.dsv'
+[3.841s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/package.sh'
+[3.842s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/package.bash'
+[3.842s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/my_robot_bringup/package.zsh'
+[3.843s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/fizzer/2026_competition_ws/install/my_robot_bringup/share/colcon-core/packages/my_robot_bringup)
+[5.276s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/custom_plugins' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake /home/fizzer/2026_competition_ws/src/2026_competition/src/custom_plugins -DAMENT_CMAKE_SYMLINK_INSTALL=1 -DCMAKE_INSTALL_PREFIX=/home/fizzer/2026_competition_ws/install/custom_plugins
+[5.279s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/custom_plugins': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/fizzer/2026_competition_ws/build/custom_plugins -- -j6 -l6
+[14.356s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/custom_plugins' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --build /home/fizzer/2026_competition_ws/build/custom_plugins -- -j6 -l6
+[14.358s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoking command in '/home/fizzer/2026_competition_ws/build/custom_plugins': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/fizzer/2026_competition_ws/build/custom_plugins
+[14.570s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(custom_plugins)
+[14.570s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins' for CMake module files
+[14.571s] DEBUG:colcon.colcon_core.event_handler.log_command:Invoked command in '/home/fizzer/2026_competition_ws/build/custom_plugins' returned '0': CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:/opt/ros/jazzy DEBUGINFOD_URLS=https://debuginfod.ubuntu.com /usr/bin/cmake --install /home/fizzer/2026_competition_ws/build/custom_plugins
+[14.571s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins' for CMake config files
+[14.571s] Level 1:colcon.colcon_core.shell:create_environment_hook('custom_plugins', 'cmake_prefix_path')
+[14.571s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/hook/cmake_prefix_path.ps1'
+[14.572s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/hook/cmake_prefix_path.dsv'
+[14.572s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/hook/cmake_prefix_path.sh'
+[14.572s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins/lib'
+[14.572s] Level 1:colcon.colcon_core.shell:create_environment_hook('custom_plugins', 'ld_library_path_lib')
+[14.572s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/hook/ld_library_path_lib.ps1'
+[14.573s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/hook/ld_library_path_lib.dsv'
+[14.573s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/hook/ld_library_path_lib.sh'
+[14.573s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins/bin'
+[14.573s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins/lib/pkgconfig/custom_plugins.pc'
+[14.573s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins/lib/python3.12/site-packages'
+[14.574s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins/bin'
+[14.575s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/package.ps1'
+[14.575s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/package.dsv'
+[14.575s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/package.sh'
+[14.576s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/package.bash'
+[14.576s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/package.zsh'
+[14.576s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/fizzer/2026_competition_ws/install/custom_plugins/share/colcon-core/packages/custom_plugins)
+[14.576s] Level 1:colcon.colcon_core.environment:create_environment_scripts_only(custom_plugins)
+[14.576s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins' for CMake module files
+[14.577s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins' for CMake config files
+[14.577s] Level 1:colcon.colcon_core.shell:create_environment_hook('custom_plugins', 'cmake_prefix_path')
+[14.577s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/hook/cmake_prefix_path.ps1'
+[14.577s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/hook/cmake_prefix_path.dsv'
+[14.578s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/hook/cmake_prefix_path.sh'
+[14.578s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins/lib'
+[14.578s] Level 1:colcon.colcon_core.shell:create_environment_hook('custom_plugins', 'ld_library_path_lib')
+[14.578s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/hook/ld_library_path_lib.ps1'
+[14.579s] INFO:colcon.colcon_core.shell:Creating environment descriptor '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/hook/ld_library_path_lib.dsv'
+[14.579s] INFO:colcon.colcon_core.shell:Creating environment hook '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/hook/ld_library_path_lib.sh'
+[14.580s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins/bin'
+[14.580s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins/lib/pkgconfig/custom_plugins.pc'
+[14.580s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins/lib/python3.12/site-packages'
+[14.580s] Level 1:colcon.colcon_core.environment:checking '/home/fizzer/2026_competition_ws/install/custom_plugins/bin'
+[14.580s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/package.ps1'
+[14.581s] INFO:colcon.colcon_core.shell:Creating package descriptor '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/package.dsv'
+[14.581s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/package.sh'
+[14.582s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/package.bash'
+[14.582s] INFO:colcon.colcon_core.shell:Creating package script '/home/fizzer/2026_competition_ws/install/custom_plugins/share/custom_plugins/package.zsh'
+[14.583s] Level 1:colcon.colcon_core.environment:create_file_with_runtime_dependencies(/home/fizzer/2026_competition_ws/install/custom_plugins/share/colcon-core/packages/custom_plugins)
+[14.583s] DEBUG:colcon.colcon_parallel_executor.executor.parallel:closing loop
+[14.583s] DEBUG:colcon.colcon_parallel_executor.executor.parallel:loop closed
+[14.583s] DEBUG:colcon.colcon_parallel_executor.executor.parallel:run_until_complete finished with '0'
+[14.583s] DEBUG:colcon.colcon_core.event_reactor:joining thread
+[14.613s] INFO:colcon.colcon_core.plugin_system:Skipping extension 'colcon_notification.desktop_notification.terminal_notifier': Not used on non-Darwin systems
+[14.613s] INFO:colcon.colcon_core.plugin_system:Skipping extension 'colcon_notification.desktop_notification.win32': Not used on non-Windows systems
+[14.613s] INFO:colcon.colcon_notification.desktop_notification:Sending desktop notification using 'notify2'
+[14.683s] DEBUG:colcon.colcon_core.event_reactor:joined thread
+[14.683s] INFO:colcon.colcon_core.shell:Creating prefix script '/home/fizzer/2026_competition_ws/install/local_setup.ps1'
+[14.684s] INFO:colcon.colcon_core.shell:Creating prefix util module '/home/fizzer/2026_competition_ws/install/_local_setup_util_ps1.py'
+[14.685s] INFO:colcon.colcon_core.shell:Creating prefix chain script '/home/fizzer/2026_competition_ws/install/setup.ps1'
+[14.687s] INFO:colcon.colcon_core.shell:Creating prefix script '/home/fizzer/2026_competition_ws/install/local_setup.sh'
+[14.688s] INFO:colcon.colcon_core.shell:Creating prefix util module '/home/fizzer/2026_competition_ws/install/_local_setup_util_sh.py'
+[14.688s] INFO:colcon.colcon_core.shell:Creating prefix chain script '/home/fizzer/2026_competition_ws/install/setup.sh'
+[14.690s] INFO:colcon.colcon_core.shell:Creating prefix script '/home/fizzer/2026_competition_ws/install/local_setup.bash'
+[14.691s] INFO:colcon.colcon_core.shell:Creating prefix chain script '/home/fizzer/2026_competition_ws/install/setup.bash'
+[14.692s] INFO:colcon.colcon_core.shell:Creating prefix script '/home/fizzer/2026_competition_ws/install/local_setup.zsh'
+[14.693s] INFO:colcon.colcon_core.shell:Creating prefix chain script '/home/fizzer/2026_competition_ws/install/setup.zsh'

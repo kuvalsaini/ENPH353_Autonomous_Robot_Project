@@ -1,0 +1,2 @@
+[console_scripts]
+time_trials = time_trials_pkg.time_trials:main

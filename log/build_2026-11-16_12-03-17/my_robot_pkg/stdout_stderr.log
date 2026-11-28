@@ -1,0 +1,40 @@
+-- The C compiler identification is GNU 13.3.0
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found ament_cmake: 2.5.6 (/opt/ros/jazzy/share/ament_cmake/cmake)
+-- Found Python3: /usr/bin/python3 (found version "3.12.3") found components: Interpreter 
+-- Override CMake install command with custom implementation using symlinks instead of copying resources
+-- Configuring done (1.1s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/fizzer/2026_competition_ws/build/my_robot_pkg
+-- Install configuration: ""
+-- Execute custom install script
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg//urdf/common_properties.xacro
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg//urdf/mobile_base_gazebo.xacro
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg//urdf/my_robot.urdf.xacro
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg//rviz/urdf_config.rviz
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg//launch/display.launch.xml
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/ament_index/resource_index/package_run_dependencies/my_robot_pkg
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/ament_index/resource_index/parent_prefix_path/my_robot_pkg
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/environment/ament_prefix_path.sh
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/environment/ament_prefix_path.dsv
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/environment/path.sh
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/environment/path.dsv
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/local_setup.bash
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/local_setup.sh
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/local_setup.zsh
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/local_setup.dsv
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/package.dsv
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/ament_index/resource_index/packages/my_robot_pkg
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/cmake/my_robot_pkgConfig.cmake
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/cmake/my_robot_pkgConfig-version.cmake
+-- Symlinking: /home/fizzer/2026_competition_ws/install/my_robot_pkg/share/my_robot_pkg/package.xml
