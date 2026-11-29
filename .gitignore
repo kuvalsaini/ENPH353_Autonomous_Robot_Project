@@ -1,4 +1,6 @@
 build/
 install/
 log/
-/*.txt
+*.txt
+!CMakeLists.txt
+__pycache__/
