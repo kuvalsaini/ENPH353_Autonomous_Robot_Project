@@ -7,6 +7,11 @@ PIXEL_ROW = 160    # centre of the scan band, counted from the bottom
 BAND_HEIGHT = 40   # number of rows in the scan band
 MIN_ROW_FRACTION = 0.5  # fraction of band rows that must see road, else "lost"
 
+# second band, farther ahead, used only to measure road width (roundabout check);
+# farther rows cover more ground sideways, so wide areas don't max out at 720 px
+WIDTH_ROW = 235
+WIDTH_BAND_HEIGHT = 40
+
 # HSV thresholds for the road (tune with: ros2 run time_trials_pkg hsv_tuner)
 # The road is dark grey: any hue, low saturation, low brightness.
 H_MIN, H_MAX = 0, 179
@@ -68,18 +73,36 @@ def scan_band(band_mask, top=0):
     return centre, runs
 
 
-def find_line_center(image, row=PIXEL_ROW, band=BAND_HEIGHT):
+def find_road(image, row=PIXEL_ROW, band=BAND_HEIGHT):
     """
     @param image BGR openCV image
     @param row band centre, counted from the bottom
     @param band number of rows in the band
-    @return column of the road's centre, or None if the road is lost
+    @return (centre, width): column of the road's centre and its median width
+            in px across the band, or (None, None) if the road is lost
     """
     top, bottom = band_limits(image.shape[0], row, band)
     hsv = cv2.cvtColor(image[top:bottom], cv2.COLOR_BGR2HSV)
     mask = cv2.inRange(hsv, (H_MIN, S_MIN, V_MIN), (H_MAX, S_MAX, V_MAX))
-    centre, _ = scan_band(mask, top)
-    return centre
+    centre, runs = scan_band(mask, top)
+    if centre is None:
+        return None, None
+    width = int(np.median([end - start + 1 for _, start, end in runs]))
+    return centre, width
+
+
+def road_width(image, row=WIDTH_ROW, band=WIDTH_BAND_HEIGHT):
+    """
+    @return median road width in px across the width band, or None if lost
+    """
+    return find_road(image, row, band)[1]
+
+
+def find_line_center(image, row=PIXEL_ROW, band=BAND_HEIGHT):
+    """
+    @return column of the road's centre, or None if the road is lost
+    """
+    return find_road(image, row, band)[0]
 
 
 def compute_error(image, row=PIXEL_ROW, band=BAND_HEIGHT):

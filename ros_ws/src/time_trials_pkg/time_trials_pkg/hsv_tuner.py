@@ -39,6 +39,7 @@ SLIDERS = [
     ('Blur', 10, 0),  # median blur kernel = 2*value + 1, 0 = off
     ('Row', 479, lane_detector.PIXEL_ROW),  # band centre, counted from the bottom
     ('Band', 100, lane_detector.BAND_HEIGHT),  # rows in the band
+    ('WidthRow', 479, lane_detector.WIDTH_ROW),  # roundabout width band centre
 ]
 
 
@@ -119,11 +120,23 @@ class HSVTuner(Node):
                          (0, 0, 255), 3)
                 cv2.line(view, (x_off + w // 2, top - 5), (x_off + w // 2, bottom + 5),
                          (255, 255, 255), 1)
-            status = f'error {w // 2 - centre:+d}px  ({len(runs)}/{bottom - top} rows)'
+            width = int(np.median([e - s + 1 for _, s, e in runs]))
+            status = (f'error {w // 2 - centre:+d}px  width {width}px  '
+                      f'({len(runs)}/{bottom - top} rows)')
         else:
             status = f'ROAD LOST  ({len(runs)}/{bottom - top} rows)'
         cv2.putText(view, status, (10, max(20, top - 15)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
+        # roundabout width band (orange)
+        wtop, wbottom = lane_detector.band_limits(h, v['WidthRow'],
+                                                  lane_detector.WIDTH_BAND_HEIGHT)
+        cv2.line(view, (0, wtop), (2 * w, wtop), (0, 165, 255), 1)
+        cv2.line(view, (0, wbottom - 1), (2 * w, wbottom - 1), (0, 165, 255), 1)
+        wcentre, wruns = lane_detector.scan_band(mask[wtop:wbottom], wtop)
+        wtext = ('width band: lost' if wcentre is None else
+                 f'width band: {int(np.median([e - s + 1 for _, s, e in wruns]))}px')
+        cv2.putText(view, wtext, (10, max(20, wtop - 10)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 165, 255), 2)
         cv2.putText(view, f'Lower {lower.tolist()}  Upper {upper.tolist()}',
                     (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
         cv2.imshow(WINDOW, view)
@@ -131,6 +144,7 @@ class HSVTuner(Node):
         if key == ord('p'):
             print(f"\nPIXEL_ROW = {v['Row']}\n"
                   f"BAND_HEIGHT = {max(1, v['Band'])}\n"
+                  f"WIDTH_ROW = {v['WidthRow']}\n"
                   f"H_MIN, H_MAX = {v['LowerH']}, {v['UpperH']}\n"
                   f"S_MIN, S_MAX = {v['LowerS']}, {v['UpperS']}\n"
                   f"V_MIN, V_MAX = {v['LowerV']}, {v['UpperV']}\n", flush=True)

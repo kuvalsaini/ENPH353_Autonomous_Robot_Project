@@ -36,13 +36,20 @@ SETTLE_TIME = 0.4     # s to ignore motion after stopping (robot still rocking)
 MIN_STILL_FRAMES = 0  # still frames needed before motion counts (camera is 15 fps)
 CROSS_DELAY = 0.75     # s to wait after motion is detected before going
 CROSS_SPEED = 1.5     # m/s burst used to get across the crosswalk
-CROSS_BOOST_TIME = 1  # s to drive at CROSS_SPEED before back to LINEAR_SPEED
+CROSS_BOOST_TIME = 2  # s to drive at CROSS_SPEED before back to LINEAR_SPEED
+
+# roundabout: only checked after the pedestrian crossing
+STOP_AT_ROUNDABOUT = True
+ROUNDABOUT_WIDTH = 600   # stop when the road in the width band (lane_detector.WIDTH_ROW)
+                         # is at least this wide (px, max 720)
+ROUNDABOUT_FRAMES = 8    # consecutive wide frames needed (15 fps), so brief spikes can't trigger
 
 # states
 WAITING = 'WAITING'
 FOLLOWING = 'FOLLOWING'
 STOPPED_AT_CROSSWALK = 'STOPPED_AT_CROSSWALK'  # watching for pedestrian motion
 WAITING_TO_CROSS = 'WAITING_TO_CROSS'          # motion seen, waiting CROSS_DELAY
+STOPPED_AT_ROUNDABOUT = 'STOPPED_AT_ROUNDABOUT'
 
 
 class DriverNode(Node):
@@ -67,6 +74,7 @@ class DriverNode(Node):
         self.go_time = None
         self.boost_until = 0.0  # drive at CROSS_SPEED until this time
         self.last_red = None    # (height, time) of the last red line seen
+        self.wide_frames = 0    # consecutive frames with the road at least ROUNDABOUT_WIDTH wide
 
         # startup: hold still -> reset -> hold still START_DELAY -> drive
         self.hold_timer = self.create_timer(0.05, self.hold_still)
@@ -152,10 +160,16 @@ class DriverNode(Node):
                 self.stop_at_crosswalk()
             else:
                 self.follow_line(image)
+                if (self.roundabout_armed()
+                        and self.at_roundabout(lane_detector.road_width(image))):
+                    self.stop_at_roundabout()
 
         elif self.state == STOPPED_AT_CROSSWALK:
             self.cmd_vel_pub.publish(Twist())
             self.watch_for_motion(image)
+
+        elif self.state == STOPPED_AT_ROUNDABOUT:
+            self.cmd_vel_pub.publish(Twist())
 
         elif self.state == WAITING_TO_CROSS:
             self.cmd_vel_pub.publish(Twist())
@@ -203,19 +217,39 @@ class DriverNode(Node):
             return False
         return height is None or height > last_height + PASS_JUMP
 
+    def roundabout_armed(self):
+        # only after the pedestrian (or straight away if the crosswalk stop is off)
+        return STOP_AT_ROUNDABOUT and (self.crosswalk_done or not STOP_AT_CROSSWALK)
+
+    def at_roundabout(self, width):
+        if width is None:
+            return False  # road lost this frame: don't count it either way
+        self.wide_frames = self.wide_frames + 1 if width >= ROUNDABOUT_WIDTH else 0
+        self.get_logger().info(f'Road width {width}px  wide frames: {self.wide_frames}',
+                               throttle_duration_sec=0.5)
+        return self.wide_frames >= ROUNDABOUT_FRAMES
+
+    def stop_at_roundabout(self):
+        self.cmd_vel_pub.publish(Twist())
+        self.state = STOPPED_AT_ROUNDABOUT
+        self.get_logger().info('Road widened: reached roundabout, stopping')
+
     def follow_line(self, image):
+        """Steer toward the road centre. Returns the road width, or None if lost."""
         now = self.get_clock().now()
         dt = 0.0 if self.prev_time is None else (now - self.prev_time).nanoseconds / 1e9
         self.prev_time = now
 
-        error = lane_detector.compute_error(image)
-        if error is None:
-            return  # line lost: keep the last command, same as before
+        centre, width = lane_detector.find_road(image)
+        if centre is None:
+            return None  # road lost: keep the last command, same as before
+        error = image.shape[1] // 2 - centre
 
         move = Twist()
         move.linear.x = CROSS_SPEED if self.now() < self.boost_until else LINEAR_SPEED
         move.angular.z = self.pid.update(error, dt)
         self.cmd_vel_pub.publish(move)
+        return width
 
 
 def main(args=None):
