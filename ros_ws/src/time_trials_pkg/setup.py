@@ -28,7 +28,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            "time_trials = time_trials_pkg.driver_node:main",
+            "driver_node = time_trials_pkg.driver_node:main",
             "hsv_tuner = time_trials_pkg.hsv_tuner:main",
         ],
     },

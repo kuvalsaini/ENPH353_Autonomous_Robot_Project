@@ -3,7 +3,7 @@
 import cv2
 import numpy as np
 
-PIXEL_ROW = 111     # centre of the scan band, counted from the bottom
+PIXEL_ROW = 160    # centre of the scan band, counted from the bottom
 BAND_HEIGHT = 40   # number of rows in the scan band
 MIN_ROW_FRACTION = 0.5  # fraction of band rows that must see road, else "lost"
 

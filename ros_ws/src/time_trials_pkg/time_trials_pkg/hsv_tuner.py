@@ -8,6 +8,7 @@ tuning to check the values hold up on curves and in shadows.
 
 Keys (with the tuner window focused):
     p    print the current values, ready to paste into lane_detector.py
+         (set LowerH > UpperH to wrap hue around 179 -> 0, for red)
     s    save the current raw frame to save_dir (default nn_training/images)
     Esc  quit
 """
@@ -84,7 +85,12 @@ class HSVTuner(Node):
         hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
         lower = np.array([v['LowerH'], v['LowerS'], v['LowerV']])
         upper = np.array([v['UpperH'], v['UpperS'], v['UpperV']])
-        mask = cv2.inRange(hsv, lower, upper)
+        if lower[0] <= upper[0]:
+            mask = cv2.inRange(hsv, lower, upper)
+        else:
+            # LowerH > UpperH: hue wraps around 179 -> 0 (for red)
+            mask = (cv2.inRange(hsv, lower, np.array([179, upper[1], upper[2]]))
+                    | cv2.inRange(hsv, np.array([0, lower[1], lower[2]]), upper))
 
         # show what passes the mask in colour, next to the full frame
         kept = cv2.bitwise_and(image, image, mask=mask)
