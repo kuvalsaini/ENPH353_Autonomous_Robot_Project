@@ -4,6 +4,7 @@
 import subprocess
 
 import cv2
+import numpy as np
 import rclpy
 from cv_bridge import CvBridge, CvBridgeError
 from geometry_msgs.msg import Twist
@@ -12,6 +13,7 @@ from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
 from time_trials_pkg import lane_detector, red_detector
+from time_trials_pkg.clue_tracker import ClueTracker
 from time_trials_pkg.motion_detector import MotionDetector
 from time_trials_pkg.pid import PID
 
@@ -19,6 +21,7 @@ TEAM = 'AlphaWlf'
 PASSWORD = 'multi21'
 START_TIMER_MSG = f'{TEAM},{PASSWORD},0,nothing'
 
+READ_CLUES = True      # read clue boards with the CNNs and submit them to the score tracker
 RESET_ON_START = True  # teleport robot + NPCs back to spawn when the node starts
 PRE_RESET_DELAY = 0.5  # s of sending stop before resetting, so it gets through
 START_DELAY = 2.0     # s to hold still (after the reset, if any) before driving
@@ -38,11 +41,13 @@ CROSS_DELAY = 0.75     # s to wait after motion is detected before going
 CROSS_SPEED = 1.5     # m/s burst used to get across the crosswalk
 CROSS_BOOST_TIME = 2  # s to drive at CROSS_SPEED before back to LINEAR_SPEED
 
-# roundabout: only checked after the pedestrian crossing
+# roundabout: stop when the road is at least ROUNDABOUT_WIDTH px wide on every row
+# of the width band (lane_detector.WIDTH_ROW / WIDTH_BAND_HEIGHT, rows 229-236).
+# Only checked after ROUNDABOUT_AFTER_CLUE is submitted.
 STOP_AT_ROUNDABOUT = True
-ROUNDABOUT_WIDTH = 600   # stop when the road in the width band (lane_detector.WIDTH_ROW)
-                         # is at least this wide (px, max 720)
-ROUNDABOUT_FRAMES = 8    # consecutive wide frames needed (15 fps), so brief spikes can't trigger
+ROUNDABOUT_AFTER_CLUE = 3
+ROUNDABOUT_WIDTH = 650
+ROUNDABOUT_FRAMES = 1    # consecutive wide frames needed (the wide moment is only ~2-4 frames)
 
 # states
 WAITING = 'WAITING'
@@ -57,6 +62,7 @@ class DriverNode(Node):
         super().__init__('driver_node')
 
         self.bridge = CvBridge()
+        self.clues = self.load_clue_reader() if READ_CLUES else None
         self.pid = PID(kp=0.006, ki=0.0, kd=0.0, output_limit=1.4)
 
         self.cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 1)
@@ -74,7 +80,8 @@ class DriverNode(Node):
         self.go_time = None
         self.boost_until = 0.0  # drive at CROSS_SPEED until this time
         self.last_red = None    # (height, time) of the last red line seen
-        self.wide_frames = 0    # consecutive frames with the road at least ROUNDABOUT_WIDTH wide
+        self.wide_frames = 0    # consecutive frames with the width band at least ROUNDABOUT_WIDTH
+        self.roundabout_clue_seen = False  # ROUNDABOUT_AFTER_CLUE has been submitted
 
         # startup: hold still -> reset -> hold still START_DELAY -> drive
         self.hold_timer = self.create_timer(0.05, self.hold_still)
@@ -106,6 +113,34 @@ class DriverNode(Node):
             self.get_logger().warn(f'Could not reset simulation: {e}')
 
     # ---------- state transitions ----------
+
+    def load_clue_reader(self):
+        """Load the clue CNNs (takes a few seconds). Returns None if that fails,
+        so the robot still drives without clue reading."""
+        try:
+            from time_trials_pkg.clue_reader import Reader
+            self.get_logger().info('Loading clue reader models...')
+            reader = Reader()
+            reader.read(np.zeros((400, 600, 3), np.uint8))  # warm-up: the first read is slow
+            tracker = ClueTracker(reader)
+            self.get_logger().info('Clue reader ready')
+            return tracker
+        except Exception as e:  # e.g. TensorFlow not installed, models missing
+            self.get_logger().error(f'Clue reading disabled: {e}')
+            return None
+
+    def read_clues(self, image):
+        try:
+            submissions = self.clues.update(image, self.now())
+        except Exception as e:  # never let a bad read crash the driver mid-run
+            self.get_logger().error(f'Clue read failed: {e}', throttle_duration_sec=2.0)
+            return
+        for location, text in submissions:
+            self.score_pub.publish(String(data=f'{TEAM},{PASSWORD},{location},{text}'))
+            self.get_logger().info(f'Submitted clue {location}: {text}')
+            if location == ROUNDABOUT_AFTER_CLUE and not self.roundabout_clue_seen:
+                self.roundabout_clue_seen = True
+                self.get_logger().info('Now watching for the roundabout')
 
     def start_run(self):
         self.start_timer.cancel()
@@ -154,14 +189,16 @@ class DriverNode(Node):
         cv2.imshow('raw-image', image)
         cv2.waitKey(1)
 
+        if self.clues is not None and self.state != WAITING:
+            self.read_clues(image)
+
         if self.state == FOLLOWING:
             if (STOP_AT_CROSSWALK and not self.crosswalk_done
                     and self.at_crosswalk(image)):
                 self.stop_at_crosswalk()
             else:
                 self.follow_line(image)
-                if (self.roundabout_armed()
-                        and self.at_roundabout(lane_detector.road_width(image))):
+                if self.roundabout_armed() and self.at_roundabout(image):
                     self.stop_at_roundabout()
 
         elif self.state == STOPPED_AT_CROSSWALK:
@@ -218,14 +255,12 @@ class DriverNode(Node):
         return height is None or height > last_height + PASS_JUMP
 
     def roundabout_armed(self):
-        # only after the pedestrian (or straight away if the crosswalk stop is off)
-        return STOP_AT_ROUNDABOUT and (self.crosswalk_done or not STOP_AT_CROSSWALK)
+        return STOP_AT_ROUNDABOUT and self.roundabout_clue_seen
 
-    def at_roundabout(self, width):
-        if width is None:
-            return False  # road lost this frame: don't count it either way
+    def at_roundabout(self, image):
+        width = lane_detector.min_road_width(image)
         self.wide_frames = self.wide_frames + 1 if width >= ROUNDABOUT_WIDTH else 0
-        self.get_logger().info(f'Road width {width}px  wide frames: {self.wide_frames}',
+        self.get_logger().info(f'Width band {width}px  wide frames: {self.wide_frames}',
                                throttle_duration_sec=0.5)
         return self.wide_frames >= ROUNDABOUT_FRAMES
 

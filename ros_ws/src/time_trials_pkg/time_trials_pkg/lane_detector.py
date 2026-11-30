@@ -9,8 +9,8 @@ MIN_ROW_FRACTION = 0.5  # fraction of band rows that must see road, else "lost"
 
 # second band, farther ahead, used only to measure road width (roundabout check);
 # farther rows cover more ground sideways, so wide areas don't max out at 720 px
-WIDTH_ROW = 235
-WIDTH_BAND_HEIGHT = 40
+WIDTH_ROW = 232          # rows 229-236: the road reads 650+ px wide only at the roundabout
+WIDTH_BAND_HEIGHT = 8
 
 # HSV thresholds for the road (tune with: ros2 run time_trials_pkg hsv_tuner)
 # The road is dark grey: any hue, low saturation, low brightness.
@@ -89,6 +89,30 @@ def find_road(image, row=PIXEL_ROW, band=BAND_HEIGHT):
         return None, None
     width = int(np.median([end - start + 1 for _, start, end in runs]))
     return centre, width
+
+
+def band_min_width(band_mask):
+    """
+    @param band_mask binary road mask of just the band's rows
+    @return narrowest longest-run width across the band's rows (0 if any row
+            has no road), i.e. how wide the road is on *every* row
+    """
+    widths = []
+    for mask_row in band_mask:
+        run = longest_run(mask_row)
+        widths.append(0 if run is None else run[1] - run[0] + 1)
+    return min(widths) if widths else 0
+
+
+def min_road_width(image, row=WIDTH_ROW, band=WIDTH_BAND_HEIGHT):
+    """
+    @param image BGR openCV image
+    @return road width in px on the narrowest row of the width band
+    """
+    top, bottom = band_limits(image.shape[0], row, band)
+    hsv = cv2.cvtColor(image[top:bottom], cv2.COLOR_BGR2HSV)
+    mask = cv2.inRange(hsv, (H_MIN, S_MIN, V_MIN), (H_MAX, S_MAX, V_MAX))
+    return band_min_width(mask)
 
 
 def road_width(image, row=WIDTH_ROW, band=WIDTH_BAND_HEIGHT):

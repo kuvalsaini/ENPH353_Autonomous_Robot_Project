@@ -8,7 +8,13 @@ import numpy as np
 CATEGORIES = ['SIZE', 'VICTIM', 'CRIME', 'TIME', 'PLACE', 'MOTIVE', 'WEAPON', 'BANDIT']
 CHARACTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 '
 MAX_CHARS = 12
-HERE = Path(__file__).resolve().parent
+DEFAULT_PITCH = 50.40625  # character advance, measured from the Colab font
+
+
+def default_models_dir():
+    """models/ installed with time_trials_pkg (share/time_trials_pkg/models)."""
+    from ament_index_python.packages import get_package_share_directory
+    return Path(get_package_share_directory('time_trials_pkg')) / 'models'
 
 
 def order_corners(q):
@@ -81,8 +87,9 @@ def remove_border_artifacts(character_input):
 
 
 class Reader:
-    def __init__(self, models, pitch):
+    def __init__(self, models=None, pitch=DEFAULT_PITCH):
         from tensorflow import keras
+        models = Path(models) if models else default_models_dir()
         self.category = keras.models.load_model(models/'category_cnn_v4.keras', compile=False)
         self.character = keras.models.load_model(models/'character_cnn_v4.keras', compile=False)
         self.pitch = pitch
@@ -156,8 +163,8 @@ def main():
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument('--image', type=Path)
     mode.add_argument('--topic')
-    p.add_argument('--models', type=Path, default=HERE/'models')
-    p.add_argument('--pitch', type=float, default=50.40625, help='Character advance; defaults to the measured Colab font pitch. Override to calibrate.')
+    p.add_argument('--models', type=Path, default=None, help='Defaults to the models installed with time_trials_pkg.')
+    p.add_argument('--pitch', type=float, default=DEFAULT_PITCH, help='Character advance; defaults to the measured Colab font pitch. Override to calibrate.')
     p.add_argument('--min-area', type=float, default=1500)
     p.add_argument('--hz', type=float, default=2)
     args = p.parse_args()

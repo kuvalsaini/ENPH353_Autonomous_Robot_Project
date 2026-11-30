@@ -14,6 +14,7 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         (os.path.join('share', package_name, 'launch'), glob('launch/*')),
+        (os.path.join('share', package_name, 'models'), glob('models/*.keras')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -30,6 +31,8 @@ setup(
         'console_scripts': [
             "driver_node = time_trials_pkg.driver_node:main",
             "hsv_tuner = time_trials_pkg.hsv_tuner:main",
+            "clue_reader = time_trials_pkg.clue_reader:main",
+            "width_logger = time_trials_pkg.width_logger:main",
         ],
     },
 )

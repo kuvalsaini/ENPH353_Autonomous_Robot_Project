@@ -132,9 +132,7 @@ class HSVTuner(Node):
                                                   lane_detector.WIDTH_BAND_HEIGHT)
         cv2.line(view, (0, wtop), (2 * w, wtop), (0, 165, 255), 1)
         cv2.line(view, (0, wbottom - 1), (2 * w, wbottom - 1), (0, 165, 255), 1)
-        wcentre, wruns = lane_detector.scan_band(mask[wtop:wbottom], wtop)
-        wtext = ('width band: lost' if wcentre is None else
-                 f'width band: {int(np.median([e - s + 1 for _, s, e in wruns]))}px')
+        wtext = f'width band (narrowest row): {lane_detector.band_min_width(mask[wtop:wbottom])}px'
         cv2.putText(view, wtext, (10, max(20, wtop - 10)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 165, 255), 2)
         cv2.putText(view, f'Lower {lower.tolist()}  Upper {upper.tolist()}',

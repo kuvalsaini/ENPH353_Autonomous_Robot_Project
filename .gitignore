@@ -4,3 +4,4 @@ log/
 *.txt
 !CMakeLists.txt
 __pycache__/
+width_logs/
