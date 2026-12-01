@@ -33,12 +33,23 @@
   gz_type_name: "gz.msgs.Image"
   direction: GZ_TO_ROS
 
-# Right camera (clue boards)
+# Right camera (clue boards, road section)
+# lazy: only subscribe to Gazebo while a ROS node subscribes, so the driver can
+# turn the side cameras on/off and Gazebo doesn't render the one that's off.
 - ros_topic_name: "/right_camera/image_raw"
   gz_topic_name: "/right_camera/image_raw"
   ros_type_name: "sensor_msgs/msg/Image"
   gz_type_name: "gz.msgs.Image"
   direction: GZ_TO_ROS
+  lazy: true
+
+# Left camera (clue boards, grass section)
+- ros_topic_name: "/left_camera/image_raw"
+  gz_topic_name: "/left_camera/image_raw"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+  lazy: true
 
 # Truck velocity
 - ros_topic_name: "/truck/cmd_vel"

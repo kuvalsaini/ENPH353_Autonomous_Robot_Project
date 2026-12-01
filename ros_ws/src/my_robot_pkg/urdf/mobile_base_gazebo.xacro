@@ -62,11 +62,44 @@
                     <near>0.1</near>
                     <far>100</far>
                 </clip>
+                <!-- competition rule - custom cameras need Gaussian noise, mean 0, stddev >= 0.007 -->
+                <noise>
+                    <type>gaussian</type>
+                    <mean>0.0</mean>
+                    <stddev>0.007</stddev>
+                </noise>
             </camera>
             <always_on>1</always_on>
             <update_rate>15</update_rate>
             <visualize>true</visualize>
             <topic>right_camera/image_raw</topic>
+        </sensor>
+    </gazebo>
+
+    <gazebo reference="left_camera_link">
+        <sensor type="camera" name="left_clue_camera">
+            <pose relative_to='left_camera_link'>0 0 0 0 0 0</pose>
+            <camera>
+                <horizontal_fov>${FOV * pi / 180}</horizontal_fov>
+                <image>
+                    <width>720</width>
+                    <height>480</height>
+                </image>
+                <clip>
+                    <near>0.1</near>
+                    <far>100</far>
+                </clip>
+                <!-- competition rule - custom cameras need Gaussian noise, mean 0, stddev >= 0.007 -->
+                <noise>
+                    <type>gaussian</type>
+                    <mean>0.0</mean>
+                    <stddev>0.007</stddev>
+                </noise>
+            </camera>
+            <always_on>1</always_on>
+            <update_rate>15</update_rate>
+            <visualize>true</visualize>
+            <topic>left_camera/image_raw</topic>
         </sensor>
     </gazebo>
 
@@ -85,6 +118,12 @@
                     <near>0.1</near>
                     <far>100</far>
                 </clip>
+                <!-- competition rule - custom cameras need Gaussian noise, mean 0, stddev >= 0.007 -->
+                <noise>
+                    <type>gaussian</type>
+                    <mean>0.0</mean>
+                    <stddev>0.007</stddev>
+                </noise>
             </camera>
             <always_on>1</always_on>
             <update_rate>15</update_rate>

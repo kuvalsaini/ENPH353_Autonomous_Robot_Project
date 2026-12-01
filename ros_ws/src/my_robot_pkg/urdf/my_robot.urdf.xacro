@@ -47,6 +47,20 @@
         </visual>
     </link>
 
+    <!-- Left-facing camera for reading clue boards in the grass section -->
+    <link name="left_camera_link">
+        <xacro:box_inertia m="0.01" x="${camera_side_length}" y="${camera_side_length}" 
+        z="${camera_side_length}" o_xyz="${camera_side_length / 2} 0 0" o_rpy="0 0 0" />
+
+        <visual>
+            <geometry>
+                <box size="${camera_side_length} ${camera_side_length} ${camera_side_length}" />
+            </geometry>
+            <origin xyz="${camera_side_length / 2} 0 0" rpy="0 0 0" />
+            <material name="gray" />
+        </visual>
+    </link>
+
     <!-- second, wide-angle camera for the off-road (grass) section, stacked on the main one -->
     <link name="grass_camera_link">
         <xacro:box_inertia m="0.01" x="${camera_side_length}" y="${camera_side_length}" 
@@ -153,6 +167,12 @@
         <parent link="base_link" />
         <child link="right_camera_link" />
         <origin xyz="0 ${-base_width / 2} ${base_height}" rpy="0 0 ${-pi / 2}" />
+    </joint>
+
+    <joint name="base_left_camera_joint" type="fixed">
+        <parent link="base_link" />
+        <child link="left_camera_link" />
+        <origin xyz="0 ${base_width / 2} ${base_height}" rpy="0 0 ${pi / 2}" />
     </joint>
 
     <joint name="base_grass_camera_joint" type="fixed">

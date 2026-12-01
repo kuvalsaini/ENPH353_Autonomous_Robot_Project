@@ -24,8 +24,13 @@ PASSWORD = 'multi21'
 START_TIMER_MSG = f'{TEAM},{PASSWORD},0,nothing'
 
 READ_CLUES = True      # read clue boards with the CNNs and submit them to the score tracker
-RIGHT_CAMERA_CLUES = True  # also read clue boards from the right-facing camera
-SHOW_RIGHT_CAMERA = True   # show the right camera feed in its own window
+SIDE_CAMERA_CLUES = True  # also read clue boards from the side cameras: the right one on the
+                          # road, then the left one in the grass section (only one is on at a time)
+SHOW_SIDE_CAMERA = True   # show the side camera that's on in its own window
+# which camera reads each clue board (location number -> 'front' / 'right' / 'left').
+# A camera ignores boards assigned to another camera. Boards not listed here can be
+# read by any camera. (The left camera is only on in the grass section.)
+CLUE_CAMERAS = {1: 'front', 2: 'right', 3: 'front', 4: 'right', 5: 'left', 6: 'front'}
 START_STATE = 'FOLLOWING'  # 'FOLLOWING' = full run from the normal start (with sim reset),
                        # 'GRASS' = teleport to GRASS_SPAWN and start in grass mode.
                        # Override per run with: --ros-args -p start_state:=FOLLOWING
@@ -107,15 +112,23 @@ LEAVING_STOP = 'LEAVING_STOP'                  # truck clear: a few frames of no
 KEEPING_LEFT = 'KEEPING_LEFT'                  # then the left turn
 
 
+def clue_locations_for(camera):
+    """Clue locations (1-8) the given camera may read, from CLUE_CAMERAS."""
+    return {loc for loc in range(1, 9) if CLUE_CAMERAS.get(loc, camera) == camera}
+
+
 class DriverNode(Node):
     def __init__(self):
         super().__init__('driver_node')
 
         self.bridge = CvBridge()
         self.clues = self.load_clue_reader() if READ_CLUES else None
-        self.right_clues = None  # second tracker for the right camera, sharing the same CNNs
-        if self.clues is not None and RIGHT_CAMERA_CLUES:
-            self.right_clues = ClueTracker(self.clues.reader, share_with=self.clues)
+        # one tracker per side camera, sharing the CNNs and the readings so far
+        self.side_clues = {}
+        if self.clues is not None and SIDE_CAMERA_CLUES:
+            self.side_clues = {side: ClueTracker(self.clues.reader, share_with=self.clues,
+                                                 allowed=clue_locations_for(side))
+                               for side in ('right', 'left')}
         self.pid = PID(kp=0.006, ki=0.0, kd=0.0, output_limit=1.4)
 
         # ROS parameters, e.g. ros2 run ... --ros-args -p start_state:=GRASS -p grass_kp:=0.005
@@ -141,8 +154,11 @@ class DriverNode(Node):
         self.score_pub = self.create_publisher(String, '/score_tracker', 10)
         self.image_sub = self.create_subscription(
             Image, '/camera/image_raw', self.image_callback, 1)
-        self.right_image_sub = self.create_subscription(
-            Image, '/right_camera/image_raw', self.right_image_callback, 1)
+        # side cameras: bridged lazily, so the one we're not subscribed to isn't rendered.
+        # Right camera on the road; enter_grass switches to the left one.
+        self.side_camera = None  # 'right' / 'left': the side camera that's on
+        self.side_sub = None
+        self.use_side_camera('right')
 
         self.state = WAITING
         self.prev_time = None
@@ -232,7 +248,7 @@ class DriverNode(Node):
             self.get_logger().info('Loading clue reader models...')
             reader = Reader()
             reader.read(np.zeros((400, 600, 3), np.uint8))  # warm-up: the first read is slow
-            tracker = ClueTracker(reader)
+            tracker = ClueTracker(reader, allowed=clue_locations_for('front'))
             self.get_logger().info('Clue reader ready')
             return tracker
         except Exception as e:  # e.g. TensorFlow not installed, models missing
@@ -246,6 +262,9 @@ class DriverNode(Node):
         except Exception as e:  # never let a bad read crash the driver mid-run
             self.get_logger().error(f'Clue read failed: {e}', throttle_duration_sec=2.0)
             return
+        self.submit_clues(submissions)
+
+    def submit_clues(self, submissions):
         for location, text in submissions:
             self.score_pub.publish(String(data=f'{TEAM},{PASSWORD},{location},{text}'))
             self.get_logger().info(f'Submitted clue {location}: {text}')
@@ -294,22 +313,41 @@ class DriverNode(Node):
 
     # ---------- camera ----------
 
-    def right_image_callback(self, msg):
-        """Right-facing camera: only used to read clue boards."""
-        if self.right_clues is None and not SHOW_RIGHT_CAMERA:
+    def use_side_camera(self, side):
+        """Turn on the 'right' or 'left' side camera and turn the other one off."""
+        if side == self.side_camera or (not self.side_clues and not SHOW_SIDE_CAMERA):
             return
+        old = self.side_camera
+        if old is not None:
+            self.destroy_subscription(self.side_sub)  # lazy bridge stops it rendering
+            if old in self.side_clues:
+                self.submit_clues(self.side_clues[old].flush())  # don't lose a board in view
+            try:
+                cv2.destroyWindow(f'{old}-image')
+            except cv2.error:
+                pass  # window was never opened
+        self.side_camera = side
+        self.side_sub = self.create_subscription(
+            Image, f'/{side}_camera/image_raw',
+            lambda msg: self.side_image_callback(msg, side), 1)
+        self.get_logger().info(f'Side camera: {side} on' + (f', {old} off' if old else ''))
+
+    def side_image_callback(self, msg, side):
+        """Side cameras: only used to read clue boards."""
+        if side != self.side_camera:
+            return  # frame queued before this camera was turned off
         try:
             image = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
         except CvBridgeError as e:
             self.get_logger().error(str(e))
             return
 
-        if SHOW_RIGHT_CAMERA:
-            cv2.imshow('right-image', image)
+        if SHOW_SIDE_CAMERA:
+            cv2.imshow(f'{side}-image', image)
             cv2.waitKey(1)
 
-        if self.right_clues is not None and self.state != WAITING:
-            self.read_clues(image, self.right_clues)
+        if side in self.side_clues and self.state != WAITING:
+            self.read_clues(image, self.side_clues[side])
 
     def image_callback(self, msg):
         try:
@@ -418,6 +456,7 @@ class DriverNode(Node):
 
     def enter_grass(self):
         self.state = GRASS
+        self.use_side_camera('left')  # grass section: right camera off, left camera on
         self.grass_detector = grass_detector.GrassDetector()  # start with a full search
         self.grass_pid.reset()
         self.grass_prev_time = None

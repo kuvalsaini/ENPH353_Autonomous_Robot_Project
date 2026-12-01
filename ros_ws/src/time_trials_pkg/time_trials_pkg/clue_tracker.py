@@ -15,14 +15,17 @@ MIN_BOARD_AREA = 1500  # px, smallest board outline find_boards will accept
 
 
 class ClueTracker:
-    def __init__(self, reader, share_with=None):
+    def __init__(self, reader, share_with=None, allowed=None):
         """
         @param reader object with read(banner) -> (category, text, cat_conf, char_conf)
         @param share_with another ClueTracker (e.g. for a second camera) to share
                readings with, so a board seen by both cameras is only submitted
                when one of them has a more confident reading
+        @param allowed set of clue locations (1-8) this tracker's camera may read;
+               readings of any other board are ignored. None = all boards.
         """
         self.reader = reader
+        self.allowed = allowed
         self.last_read = None
         self.current = None    # category of the board in view
         self.last_seen = None  # time it was last read confidently
@@ -49,6 +52,9 @@ class ClueTracker:
             category, text, cat_conf, char_conf = self.reader.read(
                 rectify_banner(frame, boards[0]))
             confidence = min(cat_conf, char_conf)
+            location = CATEGORIES.index(category) + 1
+            if self.allowed is not None and location not in self.allowed:
+                confidence = 0.0  # another camera is assigned to this board
             if confidence >= MIN_CONFIDENCE:
                 if self.current is not None and category != self.current:
                     to_submit += self._submit(self.current)  # moved on to a new board
@@ -60,6 +66,16 @@ class ClueTracker:
         if self.current is not None and now - self.last_seen > GONE_TIME:
             to_submit += self._submit(self.current)
             self.current = None
+        return to_submit
+
+    def flush(self):
+        """Submit the board in view now instead of waiting for it to disappear,
+        e.g. when this tracker's camera is about to be turned off.
+        @return list of (location, text) to send to the score tracker"""
+        if self.current is None:
+            return []
+        to_submit = self._submit(self.current)
+        self.current = None
         return to_submit
 
     def _submit(self, category):
