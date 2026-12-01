@@ -14,7 +14,7 @@ from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
 from time_trials_pkg import (grass_camera, grass_detector, grass_follower, lane_detector,
-                             line_detector, yoda_detector)
+                             bridge_detector, line_detector, yoda_detector)
 from time_trials_pkg.clue_tracker import ClueTracker
 from time_trials_pkg.motion_detector import MotionDetector
 from time_trials_pkg.pid import PID
@@ -31,12 +31,15 @@ SHOW_SIDE_CAMERA = True   # show the side camera that's on in its own window
 # A camera ignores boards assigned to another camera. Boards not listed here can be
 # read by any camera. (The left camera is only on in the grass section.)
 CLUE_CAMERAS = {1: 'front', 2: 'right', 3: 'front', 4: 'right', 5: 'left', 6: 'front'}
-START_STATE = 'FOLLOWING'  # 'FOLLOWING' = full run from the normal start (with sim reset),
+START_STATE = 'GRASS'  # 'FOLLOWING' = full run from the normal start (with sim reset),
                        # 'GRASS' = teleport to GRASS_SPAWN and start in grass mode,
                        # 'PURPLE2' = teleport to PURPLE_2_SPAWN, stopped at the second purple
                        # line waiting for Yoda (then the preset path).
+                       # 'BRIDGE' = teleport to BRIDGE_SPAWN, start in grass mode already
+                       # watching for the bridge (no need to read clue 5 first).
                        # Override per run with: --ros-args -p start_state:=FOLLOWING
 GRASS_SPAWN = (-0.83, -0.47, 3.1416)  # x, y, yaw: just past the purple line, facing along the grass lane
+BRIDGE_SPAWN = None  # x, y, yaw: just before the bridge, facing onto it (measured from a real pose)
 RESET_ON_START = True  # teleport robot + NPCs back to spawn when the node starts
 PRE_RESET_DELAY = 0.5  # s of sending stop before resetting, so it gets through
 START_DELAY = 2.0     # s to hold still (after the reset, if any) before driving
@@ -61,9 +64,21 @@ USE_GRASS_CAMERA = True    # in GRASS mode, use the 130 deg grass camera instead
 GRASS_CAMERA_TIMEOUT = 1.0  # s without grass camera frames before falling back to the main camera
 GRASS_CAMERA_STARTUP = 3.0  # s to wait for the first grass camera frame (bridge starting up)
 GRASS_AFTER_PURPLE_DELAY = 0.5  # s stopped at the purple line before starting GRASS mode
+# bridge: in GRASS mode, once the front camera sees water on both sides, switch to BRIDGE
+# mode: steer to the centroid of the grass (the bridge strip) instead of the two lines.
+# Back to GRASS once the water is gone. Detection / centroid settings in bridge_detector.py
+FOLLOW_BRIDGE = True
+BRIDGE_FRAMES = 2          # consecutive front camera frames with water on both sides to start
+BRIDGE_EXIT_FRAMES = 10    # consecutive frames with a side out of water to end (~0.7 s)
+BRIDGE_EXIT_SIDE_PX = 500  # a side "has no water" below this many water px (bridge_detector)
+BRIDGE_AFTER_CLUE = 5      # only look for water once this clue has been submitted
+BRIDGE_KP = 0.006          # rad/s per px between the grass centroid and the image centre
+BRIDGE_SPEED = 0.5       # m/s on the bridge (separate from GRASS_SPEED)
+AFTER_BRIDGE_KP = 0.0075     # grass line following after the bridge (instead of grass_kp)
+AFTER_BRIDGE_SPEED = 0.65    # m/s, grass line following after the bridge (instead of grass_speed)
 GRASS_KP = 0.0075       # defaults for the grass_kp / grass_kd / grass_speed ROS parameters
 GRASS_KD = 0.0
-GRASS_SPEED = 0.5
+GRASS_SPEED = 0.75
 GRASS_MODE = grass_follower.CENTER  # or LEFT_LINE / RIGHT_LINE to take a branch
 GRASS_HALF_LANE_PX = 120  # offset from a single visible line to the lane centre (check the
                           # "Grass lane width" log: this should be about half of it)
@@ -76,6 +91,8 @@ GRASS_SEARCH_TURN = 0.4        # rad/s, in-place rotation toward the last seen l
 # leave again, then go. Watched for on the main camera, with the same trigger as the first.
 # Yoda colour settings live in yoda_detector.py (tune with the yoda_tuner script).
 STOP_AT_PURPLE_2 = True
+WAIT_FOR_YODA = True      # False: just stay stopped at the second purple line (Yoda part not
+                          # used yet). True: wait for Yoda, then play PRESET_PATH
 PURPLE_2_STOP_HEIGHT = PURPLE_STOP_HEIGHT
 PURPLE_2_ARM_FRAMES = 15  # frames in GRASS with no purple in view before watching for the
                           # second line (so the first one, still in view at the start, is ignored)
@@ -146,6 +163,8 @@ GRASS = 'GRASS'                                # off-road: follow the two pale l
 STOPPED_AT_PURPLE_2 = 'STOPPED_AT_PURPLE_2'    # end of the grass lines: waiting for Yoda
 OFFROAD = 'OFFROAD'                            # after Yoda: playing PRESET_PATH
 PURPLE_2_START = 'PURPLE2'                     # start_state only: start at the second purple line
+BRIDGE_START = 'BRIDGE'                        # start_state only: start just before the bridge
+BRIDGE = 'BRIDGE'                              # on the bridge: follow the grass centroid
 LEAVING_STOP = 'LEAVING_STOP'                  # truck clear: a few frames of normal following
 KEEPING_LEFT = 'KEEPING_LEFT'                  # then the left turn
 
@@ -228,6 +247,12 @@ class DriverNode(Node):
         self.path_step = 0          # index of the PRESET_PATH step being played
         self.path_line_frames = 0   # consecutive frames with both grass lines seen
         self.path_detector = None
+        self.water_frames = 0   # consecutive frames with water on both sides (bridge)
+        self.bridge_clue_seen = False  # BRIDGE_AFTER_CLUE has been submitted
+        self.bridge_done = False       # only do BRIDGE mode once
+        self.bridge_exit_frames = 0    # consecutive BRIDGE frames without water on both sides
+        self.bridge_pid = PID(kp=BRIDGE_KP, ki=0.0, kd=0.0, output_limit=1.4)
+        self.bridge_prev_time = None
         self.wide_frames = 0    # consecutive frames with the width band at least ROUNDABOUT_WIDTH
         self.roundabout_done = False  # only stop at the roundabout once
         self.roundabout_stop_time = None
@@ -240,7 +265,10 @@ class DriverNode(Node):
         # startup: hold still -> reset (or teleport to the grass) -> hold still START_DELAY -> drive
         self.hold_timer = self.create_timer(0.05, self.hold_still)
         self.start_timer = None
-        if self.start_state in (GRASS, PURPLE_2_START):
+        if self.start_state == BRIDGE_START and BRIDGE_SPAWN is None:
+            self.get_logger().error('start_state BRIDGE needs BRIDGE_SPAWN set; using GRASS')
+            self.start_state = GRASS
+        if self.start_state in (GRASS, PURPLE_2_START, BRIDGE_START):
             self.reset_timer = self.create_timer(PRE_RESET_DELAY, self.teleport_then_wait)
         elif RESET_ON_START:
             self.reset_timer = self.create_timer(PRE_RESET_DELAY, self.reset_then_wait)
@@ -255,6 +283,8 @@ class DriverNode(Node):
         self.cmd_vel_pub.publish(Twist())
         if self.start_state == PURPLE_2_START:
             self.teleport(PURPLE_2_SPAWN, 'the second purple line')
+        elif self.start_state == BRIDGE_START:
+            self.teleport(BRIDGE_SPAWN, 'the bridge')
         else:
             self.teleport(GRASS_SPAWN, 'the grass section')
         self.cmd_vel_pub.publish(Twist())
@@ -325,6 +355,9 @@ class DriverNode(Node):
             if location == ROUNDABOUT_AFTER_CLUE and not self.roundabout_clue_seen:
                 self.roundabout_clue_seen = True
                 self.get_logger().info('Now watching for the roundabout')
+            if location == BRIDGE_AFTER_CLUE and not self.bridge_clue_seen:
+                self.bridge_clue_seen = True
+                self.get_logger().info('Now watching for the bridge (water)')
 
     def start_run(self):
         self.start_timer.cancel()
@@ -332,6 +365,10 @@ class DriverNode(Node):
         self.score_pub.publish(String(data=START_TIMER_MSG))
         if self.start_state == GRASS:
             self.get_logger().info('Timer started, starting in GRASS mode')
+            self.enter_grass()
+        elif self.start_state == BRIDGE_START:
+            self.get_logger().info('Timer started, starting in GRASS mode at the bridge')
+            self.bridge_clue_seen = True  # clue 5 is behind us: watch for the water right away
             self.enter_grass()
         elif self.start_state == PURPLE_2_START:
             self.get_logger().info('Timer started, starting at the second purple line')
@@ -442,15 +479,22 @@ class DriverNode(Node):
                 self.enter_grass()
 
         elif self.state == GRASS:
-            if (STOP_AT_PURPLE_2 and not self.purple_2_done
+            if (FOLLOW_BRIDGE and self.bridge_clue_seen and not self.bridge_done
+                    and self.at_bridge(image)):
+                self.enter_bridge(image)
+            elif (STOP_AT_PURPLE_2 and not self.purple_2_done
                     and self.check_purple_2_line(image)):
                 pass  # stopped: now waiting for Yoda
             elif not USE_GRASS_CAMERA or self.grass_camera_stale():
                 self.grass_step(image)  # main camera (no grass camera, or its frames stopped)
 
+        elif self.state == BRIDGE:
+            self.bridge_step(image)
+
         elif self.state == STOPPED_AT_PURPLE_2:
             self.cmd_vel_pub.publish(Twist())
-            self.watch_for_yoda(image)
+            if WAIT_FOR_YODA:
+                self.watch_for_yoda(image)
 
         elif self.state == OFFROAD:
             # path_tick drives; here only look for the grass lines if the grass camera isn't working
@@ -519,12 +563,71 @@ class DriverNode(Node):
 
     # ---------- off-road (grass) ----------
 
+    def at_bridge(self, image):
+        """True once the front camera has seen water on both sides for BRIDGE_FRAMES frames."""
+        both, left, right = bridge_detector.water_on_both_sides(image)
+        self.water_frames = self.water_frames + 1 if both else 0
+        if left or right:
+            self.get_logger().info(f'water px left {left} right {right}',
+                                   throttle_duration_sec=1.0)
+        return self.water_frames >= BRIDGE_FRAMES
+
+    def enter_bridge(self, image):
+        self.state = BRIDGE  # grass_step only runs in GRASS, so the grass camera stops steering
+        self.bridge_done = True
+        self.bridge_exit_frames = 0
+        self.bridge_pid.reset()
+        self.bridge_prev_time = None
+        self.get_logger().info('Bridge reached (water on both sides): following the grass centroid')
+        self.bridge_step(image)
+
+    def bridge_step(self, image):
+        """BRIDGE mode (front camera): steer to the grass centroid; back to GRASS once
+        the left or right side has had no water for BRIDGE_EXIT_FRAMES frames."""
+        _, left, right = bridge_detector.water_on_both_sides(image)
+        side_dry = min(left, right) < BRIDGE_EXIT_SIDE_PX  # no water on the left or the right
+        self.bridge_exit_frames = self.bridge_exit_frames + 1 if side_dry else 0
+        if self.bridge_exit_frames >= BRIDGE_EXIT_FRAMES:
+            self.get_logger().info(f'Off the bridge (water L {left} R {right}), back to GRASS mode')
+            try:
+                cv2.destroyWindow('bridge')
+            except cv2.error:
+                pass
+            self.grass_pid.kp = AFTER_BRIDGE_KP
+            self.grass_speed = AFTER_BRIDGE_SPEED
+            self.get_logger().info(f'After the bridge: grass kp {AFTER_BRIDGE_KP}, '
+                                   f'speed {AFTER_BRIDGE_SPEED}')
+            self.enter_grass(rearm_purple_2=False)  # second purple line may already be in view
+            return
+
+        cx, px, mask = bridge_detector.grass_centroid(image)
+        cv2.imshow('bridge', cv2.resize(bridge_detector.draw_debug(image, cx, mask), None,
+                                        fx=0.6, fy=0.6))
+        now = self.now()
+        dt = 0.0 if self.bridge_prev_time is None else now - self.bridge_prev_time
+        self.bridge_prev_time = now
+        move = Twist()
+        move.linear.x = BRIDGE_SPEED
+        if cx is not None:
+            error = image.shape[1] // 2 - cx  # + = grass left of centre = turn left
+            move.angular.z = self.bridge_pid.update(error, dt)
+        else:  # no grass in the band: go straight, slowly
+            move.linear.x *= GRASS_LOST_SPEED_FACTOR
+            self.bridge_pid.reset()
+            self.bridge_prev_time = None
+        self.get_logger().info(f'Bridge: centroid {cx if cx is None else round(cx)} '
+                               f'({px} grass px), water L {left} R {right}',
+                               throttle_duration_sec=0.5)
+        self.cmd_vel_pub.publish(move)
+
     def start_grass_camera(self):
         """Start the grass camera's bridge (once). Nothing is rendered until enter_grass subscribes."""
         if USE_GRASS_CAMERA and self.grass_bridge is None:
             self.grass_bridge = grass_camera.start_bridge()
 
-    def enter_grass(self):
+    def enter_grass(self, rearm_purple_2=True):
+        """@param rearm_purple_2 restart the second purple line's arming (wait for the first
+               line to leave the view). False when coming back from BRIDGE: it's already armed."""
         self.state = GRASS
         self.use_side_camera('left')  # grass section: right camera off, left camera on
         self.grass_detector = grass_detector.GrassDetector()  # start with a full search
@@ -532,9 +635,10 @@ class DriverNode(Node):
         self.grass_prev_time = None
         self.grass_lost_since = None
         self.grass_enter_time = self.now()
-        self.purple_2_line = line_detector.LineWatcher(
-            line_detector.PURPLE, PURPLE_2_STOP_HEIGHT, PASS_HEIGHT, PASS_JUMP, PASS_WINDOW)
-        self.purple_2_clear = 0
+        if rearm_purple_2 or self.purple_2_line is None:
+            self.purple_2_line = line_detector.LineWatcher(
+                line_detector.PURPLE, PURPLE_2_STOP_HEIGHT, PASS_HEIGHT, PASS_JUMP, PASS_WINDOW)
+            self.purple_2_clear = 0
         self.subscribe_grass_camera()
         self.get_logger().info(f'Entering GRASS mode ({GRASS_MODE}, speed {self.grass_speed}, '
                                f'{"grass" if USE_GRASS_CAMERA else "main"} camera)')
@@ -576,6 +680,9 @@ class DriverNode(Node):
     def grass_step(self, image):
         det = self.grass_detector.detect(image)
         target, width = self.grass.update(det['left'], det['right'])
+        if self.grass.turning:
+            self.get_logger().info(f'Grass turn {self.grass.turning}: {self.grass.turning} line left '
+                                   f'the image, steering off where it left', throttle_duration_sec=0.5)
         cv2.imshow('grass', cv2.resize(grass_detector.draw_debug(image, det, target), None,
                                        fx=0.6, fy=0.6))
 
@@ -629,6 +736,10 @@ class DriverNode(Node):
 
     def stop_at_purple_2(self):
         self.cmd_vel_pub.publish(Twist())
+        # a board still in view while stopped never "leaves", so submit the best readings now
+        for tracker in [self.clues, *self.side_clues.values()]:
+            if tracker is not None:
+                self.submit_clues(tracker.flush())
         self.state = STOPPED_AT_PURPLE_2
         self.purple_2_done = True
         self.stop_time = self.now()
@@ -637,7 +748,8 @@ class DriverNode(Node):
         self.yoda_arrived = False
         self.yoda_go_time = None
         self.subscribe_grass_camera()  # needed for the preset path (already on if we came via GRASS)
-        self.get_logger().info('At the second purple line, stopping and looking for Yoda')
+        self.get_logger().info('At the second purple line, stopping'
+                               + (' and looking for Yoda' if WAIT_FOR_YODA else ''))
 
     def watch_for_yoda(self, image):
         found, coat_area, skin_area, view = self.yoda.detect(image)
