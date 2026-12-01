@@ -5,6 +5,8 @@ find_line() reports how far above the bottom of the image the closest such
 row is; LineWatcher turns that into "have we reached the line yet".
 """
 
+import math
+
 import cv2
 import numpy as np
 
@@ -58,6 +60,35 @@ def find_line(image, color, min_row_fraction=MIN_ROW_FRACTION):
     return image.shape[0] - 1 - int(line_rows[-1])
 
 
+def find_line_angle(image, color, min_area=300):
+    """
+    Angle of the biggest blob of this colour, e.g. a line across the road seen up close.
+    On flat ground a line square across the robot's heading looks level in the image, so
+    this is how far the robot is turned away from square to the line.
+
+    @param image BGR openCV image
+    @param color LineColor
+    @param min_area px, smaller blobs are ignored
+    @return (angle, points): angle in degrees, 0 = level, + = the line's left end is higher
+            in the image (farther away: the robot is turned left of square), or None if no
+            big enough blob; points = two image points on the fitted line, for drawing
+    """
+    mask = color_mask(image, color)
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not contours:
+        return None, None
+    blob = max(contours, key=cv2.contourArea)
+    if cv2.contourArea(blob) < min_area:
+        return None, None
+    vx, vy, x0, y0 = (float(v) for v in cv2.fitLine(blob, cv2.DIST_L2, 0, 0.01, 0.01).ravel())
+    if vx < 0:
+        vx, vy = -vx, -vy  # point the direction left to right
+    angle = math.degrees(math.atan2(vy, vx))  # image y points down, so left end higher = right end lower = +
+    reach = image.shape[1]
+    points = ((int(x0 - vx * reach), int(y0 - vy * reach)), (int(x0 + vx * reach), int(y0 + vy * reach)))
+    return angle, points
+
+
 class LineWatcher:
     """
     Decides when the robot has reached a line of one colour.
@@ -73,6 +104,7 @@ class LineWatcher:
         self.pass_height = pass_height
         self.pass_jump = pass_jump
         self.pass_window = pass_window
+        self.min_row_fraction = MIN_ROW_FRACTION  # lower it for lines seen at an angle
         self.last = None  # (height, time) of the last sighting
 
     def update(self, image, now):
@@ -83,7 +115,7 @@ class LineWatcher:
                 reached, height is this frame's line height (None if not seen),
                 passed is True if it was the safety net that triggered
         """
-        height = find_line(image, self.color)
+        height = find_line(image, self.color, self.min_row_fraction)
         if self._passed(height, now):
             return True, height, True
         if height is None:

@@ -36,7 +36,6 @@ setup(
             "width_logger = time_trials_pkg.width_logger:main",
             "grass_tuner = time_trials_pkg.grass_tuner:main",
             "lab_tuner = time_trials_pkg.grass_tuner:main_lab",
-            "yoda_tuner = time_trials_pkg.yoda_tuner:main",
         ],
     },
 )
