@@ -122,6 +122,21 @@ def road_width(image, row=WIDTH_ROW, band=WIDTH_BAND_HEIGHT):
     return find_road(image, row, band)[1]
 
 
+def find_left_edge(image, row=PIXEL_ROW, band=BAND_HEIGHT):
+    """
+    @param image BGR openCV image
+    @return column of the road's left edge (median across the band), or None
+            if the road is lost
+    """
+    top, bottom = band_limits(image.shape[0], row, band)
+    hsv = cv2.cvtColor(image[top:bottom], cv2.COLOR_BGR2HSV)
+    mask = cv2.inRange(hsv, (H_MIN, S_MIN, V_MIN), (H_MAX, S_MAX, V_MAX))
+    centre, runs = scan_band(mask, top)
+    if centre is None:
+        return None
+    return int(np.median([start for _, start, _ in runs]))
+
+
 def find_line_center(image, row=PIXEL_ROW, band=BAND_HEIGHT):
     """
     @return column of the road's centre, or None if the road is lost

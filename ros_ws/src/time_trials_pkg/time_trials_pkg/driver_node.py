@@ -48,6 +48,14 @@ STOP_AT_ROUNDABOUT = True
 ROUNDABOUT_AFTER_CLUE = 3
 ROUNDABOUT_WIDTH = 650
 ROUNDABOUT_FRAMES = 1    # consecutive wide frames needed (the wide moment is only ~2-4 frames)
+# at the roundabout stop: frame differencing (like the pedestrian) to see if the
+# truck is close. A moving blob at least TRUCK_CLOSE_AREA px = truck close.
+TRUCK_CLOSE_AREA = 1500  # px, moving blob size that counts as the truck being close
+TRUCK_CLEAR_TIME = 1.0   # s with no close truck needed before going, once it has been seen close
+                         # (if it's never seen close, go right after SETTLE_TIME)
+ROUNDABOUT_MAX_WAIT = 15.0  # s, go anyway after this long so it can't wait forever
+KEEP_LEFT_TIME = 3.0     # s to steer along the road's left edge after leaving the stop
+KEEP_LEFT_OFFSET = 150   # px right of the road's left edge to aim for while keeping left
 
 # states
 WAITING = 'WAITING'
@@ -55,6 +63,7 @@ FOLLOWING = 'FOLLOWING'
 STOPPED_AT_CROSSWALK = 'STOPPED_AT_CROSSWALK'  # watching for pedestrian motion
 WAITING_TO_CROSS = 'WAITING_TO_CROSS'          # motion seen, waiting CROSS_DELAY
 STOPPED_AT_ROUNDABOUT = 'STOPPED_AT_ROUNDABOUT'
+KEEPING_LEFT = 'KEEPING_LEFT'                  # leaving the roundabout stop, biased left
 
 
 class DriverNode(Node):
@@ -74,6 +83,9 @@ class DriverNode(Node):
         self.prev_time = None
 
         self.motion = MotionDetector()
+        self.truck_motion = MotionDetector(min_blob_area=TRUCK_CLOSE_AREA)
+        self.truck_clear_since = None  # when the truck was last seen close (None = not clear yet)
+        self.truck_seen = False  # truck seen close since stopping at the roundabout
         self.crosswalk_done = False  # only stop at the crosswalk once
         self.stop_time = None
         self.still_frames = 0
@@ -81,6 +93,9 @@ class DriverNode(Node):
         self.boost_until = 0.0  # drive at CROSS_SPEED until this time
         self.last_red = None    # (height, time) of the last red line seen
         self.wide_frames = 0    # consecutive frames with the width band at least ROUNDABOUT_WIDTH
+        self.roundabout_done = False  # only stop at the roundabout once
+        self.roundabout_stop_time = None
+        self.keep_left_until = None
         self.roundabout_clue_seen = False  # ROUNDABOUT_AFTER_CLUE has been submitted
 
         # startup: hold still -> reset -> hold still START_DELAY -> drive
@@ -207,6 +222,15 @@ class DriverNode(Node):
 
         elif self.state == STOPPED_AT_ROUNDABOUT:
             self.cmd_vel_pub.publish(Twist())
+            self.watch_for_truck(image)
+
+        elif self.state == KEEPING_LEFT:
+            if self.now() >= self.keep_left_until:
+                self.state = FOLLOWING
+                self.get_logger().info('Done keeping left, back to normal following')
+                self.follow_line(image)
+            else:
+                self.follow_line(image, keep_left=True)
 
         elif self.state == WAITING_TO_CROSS:
             self.cmd_vel_pub.publish(Twist())
@@ -255,7 +279,7 @@ class DriverNode(Node):
         return height is None or height > last_height + PASS_JUMP
 
     def roundabout_armed(self):
-        return STOP_AT_ROUNDABOUT and self.roundabout_clue_seen
+        return STOP_AT_ROUNDABOUT and self.roundabout_clue_seen and not self.roundabout_done
 
     def at_roundabout(self, image):
         width = lane_detector.min_road_width(image)
@@ -267,10 +291,58 @@ class DriverNode(Node):
     def stop_at_roundabout(self):
         self.cmd_vel_pub.publish(Twist())
         self.state = STOPPED_AT_ROUNDABOUT
+        self.roundabout_done = True
+        self.roundabout_stop_time = self.now()
+        self.truck_motion.reset()
+        self.truck_clear_since = None
+        self.truck_seen = False
         self.get_logger().info('Road widened: reached roundabout, stopping')
 
-    def follow_line(self, image):
-        """Steer toward the road centre. Returns the road width, or None if lost."""
+    def watch_for_truck(self, image):
+        moving, blob_area, view = self.truck_motion.update(image)
+        if view is not None:
+            cv2.imshow('motion', view)
+
+        now = self.now()
+        waited = now - self.roundabout_stop_time
+        if waited < SETTLE_TIME:
+            return  # robot still settling; keep updating the previous frame
+
+        if moving:
+            self.truck_seen = True
+            self.truck_clear_since = None  # truck close: start the clear timer over
+        elif not self.truck_seen:
+            self.get_logger().info(f'No truck in sight (largest blob {blob_area}px), going')
+            self.start_keep_left()
+            return
+        elif self.truck_clear_since is None:
+            self.truck_clear_since = now
+        clear_for = 0.0 if self.truck_clear_since is None else now - self.truck_clear_since
+        self.get_logger().info(f'Truck check: largest blob {blob_area}px  clear for {clear_for:.1f}s',
+                               throttle_duration_sec=0.5)
+
+        if clear_for >= TRUCK_CLEAR_TIME:
+            self.get_logger().info('Truck is far away, going')
+            self.start_keep_left()
+        elif waited >= ROUNDABOUT_MAX_WAIT:
+            self.get_logger().warn(f'Waited {ROUNDABOUT_MAX_WAIT:.0f}s at the roundabout, going anyway')
+            self.start_keep_left()
+
+    def start_keep_left(self):
+        self.state = KEEPING_LEFT
+        self.keep_left_until = self.now() + KEEP_LEFT_TIME
+        self.prev_time = None  # don't let the stop look like one huge PID step
+        self.pid.reset()
+        try:
+            cv2.destroyWindow('motion')
+        except cv2.error:
+            pass
+        self.get_logger().info(f'Leaving roundabout stop, keeping left for {KEEP_LEFT_TIME:.1f}s')
+
+    def follow_line(self, image, keep_left=False):
+        """Steer toward the road centre (or, with keep_left, toward a point
+        KEEP_LEFT_OFFSET px in from the road's left edge). Returns the road
+        width, or None if lost."""
         now = self.get_clock().now()
         dt = 0.0 if self.prev_time is None else (now - self.prev_time).nanoseconds / 1e9
         self.prev_time = now
@@ -278,7 +350,10 @@ class DriverNode(Node):
         centre, width = lane_detector.find_road(image)
         if centre is None:
             return None  # road lost: keep the last command, same as before
-        error = image.shape[1] // 2 - centre
+        target = centre
+        if keep_left:
+            target = lane_detector.find_left_edge(image) + KEEP_LEFT_OFFSET
+        error = image.shape[1] // 2 - target
 
         move = Twist()
         move.linear.x = CROSS_SPEED if self.now() < self.boost_until else LINEAR_SPEED
