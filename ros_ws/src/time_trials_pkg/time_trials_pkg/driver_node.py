@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Time trials driver: follows the road and starts the score tracker timer."""
 
+import math
 import subprocess
 
 import cv2
@@ -12,7 +13,8 @@ from rclpy.node import Node
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
-from time_trials_pkg import lane_detector, line_detector
+from time_trials_pkg import (grass_camera, grass_detector, grass_follower, lane_detector,
+                             line_detector)
 from time_trials_pkg.clue_tracker import ClueTracker
 from time_trials_pkg.motion_detector import MotionDetector
 from time_trials_pkg.pid import PID
@@ -24,6 +26,10 @@ START_TIMER_MSG = f'{TEAM},{PASSWORD},0,nothing'
 READ_CLUES = True      # read clue boards with the CNNs and submit them to the score tracker
 RIGHT_CAMERA_CLUES = True  # also read clue boards from the right-facing camera
 SHOW_RIGHT_CAMERA = True   # show the right camera feed in its own window
+START_STATE = 'FOLLOWING'  # 'FOLLOWING' = full run from the normal start (with sim reset),
+                       # 'GRASS' = teleport to GRASS_SPAWN and start in grass mode.
+                       # Override per run with: --ros-args -p start_state:=FOLLOWING
+GRASS_SPAWN = (-0.83, -0.47, 3.1416)  # x, y, yaw: just past the purple line, facing along the grass lane
 RESET_ON_START = True  # teleport robot + NPCs back to spawn when the node starts
 PRE_RESET_DELAY = 0.5  # s of sending stop before resetting, so it gets through
 START_DELAY = 2.0     # s to hold still (after the reset, if any) before driving
@@ -40,6 +46,23 @@ PASS_WINDOW = 1.5
 STOP_AT_PURPLE_LINE = True
 PURPLE_STOP_HEIGHT = 57   # stop when the purple line is this many px above the image bottom
                           # (smaller = closer; 183 ~31 cm, 120 ~20 cm, 60 ~15 cm, 0 ~12 cm)
+
+# off-road (grass): after stopping at the purple line, follow the two pale lines.
+# Detection settings live in grass_detector.py (tune with the grass_tuner script).
+ENTER_GRASS_AFTER_PURPLE = True
+USE_GRASS_CAMERA = True    # in GRASS mode, use the 130 deg grass camera instead of the main one
+GRASS_CAMERA_TIMEOUT = 1.0  # s without grass camera frames before falling back to the main camera
+GRASS_AFTER_PURPLE_DELAY = 0.5  # s stopped at the purple line before starting GRASS mode
+GRASS_KP = 0.0075       # defaults for the grass_kp / grass_kd / grass_speed ROS parameters
+GRASS_KD = 0.0
+GRASS_SPEED = 0.5
+GRASS_MODE = grass_follower.CENTER  # or LEFT_LINE / RIGHT_LINE to take a branch
+GRASS_HALF_LANE_PX = 120  # offset from a single visible line to the lane centre (check the
+                          # "Grass lane width" log: this should be about half of it)
+GRASS_EMA_ALPHA = 0.5     # smoothing of line positions (1 = none)
+GRASS_LOST_ROTATE_AFTER = 1.0  # s of keeping the last steer before rotating to search
+GRASS_LOST_SPEED_FACTOR = 0.5  # speed fraction while the lines are lost
+GRASS_SEARCH_TURN = 0.4        # rad/s, in-place rotation toward the last seen line
 
 # pedestrian crossing (frame differencing while stopped)
 SETTLE_TIME = 0.4     # s to ignore motion after stopping (robot still rocking)
@@ -78,6 +101,7 @@ STOPPED_AT_CROSSWALK = 'STOPPED_AT_CROSSWALK'  # watching for pedestrian motion
 WAITING_TO_CROSS = 'WAITING_TO_CROSS'          # motion seen, waiting CROSS_DELAY
 STOPPED_AT_ROUNDABOUT = 'STOPPED_AT_ROUNDABOUT'
 STOPPED_AT_PURPLE = 'STOPPED_AT_PURPLE'
+GRASS = 'GRASS'                                # off-road: follow the two pale lines
 LEAVING_STOP = 'LEAVING_STOP'                  # truck clear: a few frames of normal following
 KEEPING_LEFT = 'KEEPING_LEFT'                  # then the left turn
 
@@ -92,6 +116,24 @@ class DriverNode(Node):
         if self.clues is not None and RIGHT_CAMERA_CLUES:
             self.right_clues = ClueTracker(self.clues.reader, share_with=self.clues)
         self.pid = PID(kp=0.006, ki=0.0, kd=0.0, output_limit=1.4)
+
+        # ROS parameters, e.g. ros2 run ... --ros-args -p start_state:=GRASS -p grass_kp:=0.005
+        self.start_state = self.declare_parameter('start_state', START_STATE).value.upper()
+        self.grass_speed = self.declare_parameter('grass_speed', GRASS_SPEED).value
+        self.grass_pid = PID(kp=self.declare_parameter('grass_kp', GRASS_KP).value, ki=0.0,
+                             kd=self.declare_parameter('grass_kd', GRASS_KD).value,
+                             output_limit=1.4)
+        self.grass = grass_follower.GrassFollower(GRASS_HALF_LANE_PX, GRASS_EMA_ALPHA, GRASS_MODE)
+        self.grass_prev_time = None
+        self.grass_detector = grass_detector.GrassDetector()  # remembers lines between frames
+        self.grass_last_turn = 0.0
+        self.grass_lost_since = None
+        self.purple_stop_time = None
+        # grass camera: lazy bridge (Gazebo only renders it once we subscribe in enter_grass)
+        self.grass_bridge = grass_camera.start_bridge() if USE_GRASS_CAMERA else None
+        self.grass_sub = None
+        self.grass_enter_time = None
+        self.grass_cam_last = None  # time of the last grass camera frame
 
         self.cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 1)
         self.score_pub = self.create_publisher(String, '/score_tracker', 10)
@@ -126,16 +168,39 @@ class DriverNode(Node):
         self.keep_left_until = None
         self.roundabout_clue_seen = False  # ROUNDABOUT_AFTER_CLUE has been submitted
 
-        # startup: hold still -> reset -> hold still START_DELAY -> drive
+        # startup: hold still -> reset (or teleport to the grass) -> hold still START_DELAY -> drive
         self.hold_timer = self.create_timer(0.05, self.hold_still)
         self.start_timer = None
-        if RESET_ON_START:
+        if self.start_state == GRASS:
+            self.reset_timer = self.create_timer(PRE_RESET_DELAY, self.teleport_then_wait)
+        elif RESET_ON_START:
             self.reset_timer = self.create_timer(PRE_RESET_DELAY, self.reset_then_wait)
         else:
             self.start_timer = self.create_timer(START_DELAY, self.start_run)
 
     def hold_still(self):
         self.cmd_vel_pub.publish(Twist())
+
+    def teleport_then_wait(self):
+        self.reset_timer.cancel()
+        self.cmd_vel_pub.publish(Twist())
+        self.spawn_on_grass()
+        self.cmd_vel_pub.publish(Twist())
+        self.start_timer = self.create_timer(START_DELAY, self.start_run)
+
+    def spawn_on_grass(self):
+        """Teleport the robot to GRASS_SPAWN with Gazebo's set_pose service."""
+        x, y, yaw = GRASS_SPAWN
+        req = (f'name: "my_robot", position: {{x: {x}, y: {y}, z: 0.05}}, '
+               f'orientation: {{x: 0, y: 0, z: {math.sin(yaw / 2):.4f}, w: {math.cos(yaw / 2):.4f}}}')
+        try:
+            subprocess.run(['gz', 'service', '-s', '/world/fast_world/set_pose',
+                            '--reqtype', 'gz.msgs.Pose', '--reptype', 'gz.msgs.Boolean',
+                            '--timeout', '3000', '--req', req],
+                           check=True, timeout=5, capture_output=True)
+            self.get_logger().info(f'Teleported to the grass section at {GRASS_SPAWN}')
+        except (OSError, subprocess.SubprocessError) as e:
+            self.get_logger().warn(f'Could not teleport to the grass section: {e}')
 
     def reset_then_wait(self):
         self.reset_timer.cancel()
@@ -190,8 +255,12 @@ class DriverNode(Node):
         self.start_timer.cancel()
         self.hold_timer.cancel()
         self.score_pub.publish(String(data=START_TIMER_MSG))
-        self.get_logger().info('Timer started, following line')
-        self.state = FOLLOWING
+        if self.start_state == GRASS:
+            self.get_logger().info('Timer started, starting in GRASS mode')
+            self.enter_grass()
+        else:
+            self.get_logger().info('Timer started, following line')
+            self.state = FOLLOWING
 
     def stop_at_crosswalk(self):
         self.cmd_vel_pub.publish(Twist())
@@ -271,6 +340,12 @@ class DriverNode(Node):
 
         elif self.state == STOPPED_AT_PURPLE:
             self.cmd_vel_pub.publish(Twist())
+            if ENTER_GRASS_AFTER_PURPLE and self.now() - self.purple_stop_time >= GRASS_AFTER_PURPLE_DELAY:
+                self.enter_grass()
+
+        elif self.state == GRASS:
+            if not USE_GRASS_CAMERA or self.grass_camera_stale():
+                self.grass_step(image)  # main camera (no grass camera, or its frames stopped)
 
         elif self.state == STOPPED_AT_ROUNDABOUT:
             self.cmd_vel_pub.publish(Twist())
@@ -328,7 +403,81 @@ class DriverNode(Node):
             self.purple_reached = True
             self.cmd_vel_pub.publish(Twist())
             self.state = STOPPED_AT_PURPLE
+            self.purple_stop_time = self.now()
             self.get_logger().info('Purple line reached, stopping')
+
+    # ---------- off-road (grass) ----------
+
+    def enter_grass(self):
+        self.state = GRASS
+        self.grass_detector = grass_detector.GrassDetector()  # start with a full search
+        self.grass_pid.reset()
+        self.grass_prev_time = None
+        self.grass_lost_since = None
+        self.grass_enter_time = self.now()
+        if USE_GRASS_CAMERA and self.grass_sub is None:
+            self.grass_sub = self.create_subscription(
+                Image, grass_camera.TOPIC, self.grass_image_callback, 1)
+        self.get_logger().info(f'Entering GRASS mode ({GRASS_MODE}, speed {self.grass_speed}, '
+                               f'{"grass" if USE_GRASS_CAMERA else "main"} camera)')
+
+    def grass_image_callback(self, msg):
+        try:
+            image = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
+        except CvBridgeError as e:
+            self.get_logger().error(str(e))
+            return
+        self.grass_cam_last = self.now()
+        if self.state == GRASS:
+            self.grass_step(image)
+
+    def grass_camera_stale(self):
+        """True if the grass camera hasn't sent a frame for GRASS_CAMERA_TIMEOUT s."""
+        last = self.grass_cam_last if self.grass_cam_last is not None else self.grass_enter_time
+        stale = self.now() - last > GRASS_CAMERA_TIMEOUT
+        if stale:
+            self.get_logger().warn('No grass camera frames, using the main camera '
+                                   '(restart the sim if the robot was spawned before the camera '
+                                   'was added)', throttle_duration_sec=5.0)
+        return stale
+
+    def grass_step(self, image):
+        det = self.grass_detector.detect(image)
+        target, width = self.grass.update(det['left'], det['right'])
+        cv2.imshow('grass', cv2.resize(grass_detector.draw_debug(image, det, target), None,
+                                       fx=0.6, fy=0.6))
+
+        now = self.now()
+        dt = 0.0 if self.grass_prev_time is None else now - self.grass_prev_time
+        self.grass_prev_time = now
+        move = Twist()
+
+        if target is not None:
+            self.grass_lost_since = None
+            error = image.shape[1] // 2 - target  # + = target left of centre = turn left
+            move.linear.x = self.grass_speed
+            move.angular.z = self.grass_pid.update(error, dt)
+            self.grass_last_turn = move.angular.z
+            self.get_logger().info(f'Grass blob filter {det["min_area"]}px', throttle_duration_sec=1.0)
+            if width is not None:
+                self.get_logger().info(f'Grass lane width {width:.0f}px '
+                                       f'(GRASS_HALF_LANE_PX = {GRASS_HALF_LANE_PX})',
+                                       throttle_duration_sec=1.0)
+        else:
+            if self.grass_lost_since is None:
+                self.grass_lost_since = now
+                self.get_logger().info('Grass lines lost')
+            if now - self.grass_lost_since < GRASS_LOST_ROTATE_AFTER:
+                move.linear.x = self.grass_speed * GRASS_LOST_SPEED_FACTOR  # keep last steer, slower
+                move.angular.z = self.grass_last_turn
+            else:  # rotate slowly toward where a line was last seen
+                side = self.grass.last_side or ('left' if self.grass_last_turn >= 0 else 'right')
+                move.angular.z = GRASS_SEARCH_TURN if side == 'left' else -GRASS_SEARCH_TURN
+                self.get_logger().info(f'Searching for grass lines ({side})',
+                                       throttle_duration_sec=1.0)
+            self.grass_pid.reset()
+            self.grass_prev_time = None
+        self.cmd_vel_pub.publish(move)
 
     def reached_line(self, watcher, image):
         """Update a LineWatcher and log what it sees. True once the line is reached."""
@@ -446,6 +595,7 @@ def main(args=None):
         pass
     finally:
         node.cmd_vel_pub.publish(Twist())
+        grass_camera.stop_bridge(node.grass_bridge)
         cv2.destroyAllWindows()
         node.destroy_node()
         rclpy.try_shutdown()

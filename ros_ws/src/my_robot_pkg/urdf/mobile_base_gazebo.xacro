@@ -2,6 +2,7 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
     <xacro:property name="FOV" value="80" />
+    <xacro:property name="GRASS_FOV" value="130" />
 
     <gazebo>
         <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
@@ -66,6 +67,29 @@
             <update_rate>15</update_rate>
             <visualize>true</visualize>
             <topic>right_camera/image_raw</topic>
+        </sensor>
+    </gazebo>
+
+    <!-- wide-angle camera for the grass section. Its images reach ROS through a lazy
+         bridge started by the driver, so Gazebo only renders it while it's being read -->
+    <gazebo reference="grass_camera_link">
+        <sensor type="camera" name="grass_camera">
+            <pose relative_to='grass_camera_link'>0 0 0 0 0 0</pose>
+            <camera>
+                <horizontal_fov>${GRASS_FOV * pi / 180}</horizontal_fov>
+                <image>
+                    <width>640</width>
+                    <height>360</height>
+                </image>
+                <clip>
+                    <near>0.1</near>
+                    <far>100</far>
+                </clip>
+            </camera>
+            <always_on>1</always_on>
+            <update_rate>15</update_rate>
+            <visualize>false</visualize>
+            <topic>grass_camera/image_raw</topic>
         </sensor>
     </gazebo>
 
