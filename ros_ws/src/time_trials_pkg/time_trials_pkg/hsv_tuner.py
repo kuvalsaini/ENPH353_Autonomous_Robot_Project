@@ -24,6 +24,7 @@ from rclpy.node import Node
 from sensor_msgs.msg import Image
 
 from time_trials_pkg import lane_detector
+from time_trials_pkg.driver_node import KEEP_LEFT_AFTER_FRACTION, KEEP_LEFT_OFFSET
 
 WINDOW = 'HSV Tuner'
 DEFAULT_SAVE_DIR = '~/2026_competition_ws/nn_training/images'
@@ -120,8 +121,19 @@ class HSVTuner(Node):
                          (0, 0, 255), 3)
                 cv2.line(view, (x_off + w // 2, top - 5), (x_off + w // 2, bottom + 5),
                          (255, 255, 255), 1)
+            # keep-left target (green): road's left edge + KEEP_LEFT_OFFSET, as the driver does
+            left_edge = int(np.median([s for _, s, _ in runs]))
+            keep_left = left_edge + KEEP_LEFT_OFFSET
+            after = left_edge + int(KEEP_LEFT_AFTER_FRACTION
+                                    * np.median([e - s + 1 for _, s, e in runs]))
+            for x_off in (0, w):
+                cv2.line(view, (x_off + keep_left, top - 10), (x_off + keep_left, bottom + 10),
+                         (0, 255, 0), 3)   # green: during the left turn
+                cv2.line(view, (x_off + after, top - 10), (x_off + after, bottom + 10),
+                         (255, 255, 0), 3)  # cyan: after the turn
             width = int(np.median([e - s + 1 for _, s, e in runs]))
             status = (f'error {w // 2 - centre:+d}px  width {width}px  '
+                      f'keep-left error {w // 2 - keep_left:+d}px  '
                       f'({len(runs)}/{bottom - top} rows)')
         else:
             status = f'ROAD LOST  ({len(runs)}/{bottom - top} rows)'
