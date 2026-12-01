@@ -12,7 +12,7 @@ from rclpy.node import Node
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
-from time_trials_pkg import lane_detector, red_detector
+from time_trials_pkg import lane_detector, line_detector
 from time_trials_pkg.clue_tracker import ClueTracker
 from time_trials_pkg.motion_detector import MotionDetector
 from time_trials_pkg.pid import PID
@@ -33,6 +33,11 @@ STOP_HEIGHT = 183     # stop when the red line is this many px above the image b
 PASS_HEIGHT = 210
 PASS_JUMP = 40
 PASS_WINDOW = 1.5
+# purple line: same detector and trigger values as the red line (line_detector.PURPLE).
+# Only watched for after the roundabout turn (while keeping left); stop when reached.
+STOP_AT_PURPLE_LINE = True
+PURPLE_STOP_HEIGHT = 57   # stop when the purple line is this many px above the image bottom
+                          # (smaller = closer; 183 ~31 cm, 120 ~20 cm, 60 ~15 cm, 0 ~12 cm)
 
 # pedestrian crossing (frame differencing while stopped)
 SETTLE_TIME = 0.4     # s to ignore motion after stopping (robot still rocking)
@@ -60,8 +65,8 @@ KEEP_LEFT_TIME = 2.0     # s, the most it will keep left after leaving the stop
 KEEP_LEFT_MIN_TIME = 0.5  # s, keep left at least this long before checking if it's lined up
 KEEP_LEFT_DONE_EDGE = 10  # px, road's left edge this far into the image = lined up with the left branch
 KEEP_LEFT_MAX_TURN = 0.7  # rad/s, turn limit while keeping left (sharper cuts onto the grass)
-KEEP_LEFT_OFFSET = 180   # px right of the road's left edge to aim for during the left turn
-KEEP_LEFT_AFTER_FRACTION = 0.40  # after the turn (rest of the run): aim this fraction of the
+KEEP_LEFT_OFFSET = 190   # px right of the road's left edge to aim for during the left turn
+KEEP_LEFT_AFTER_FRACTION = 0.43  # after the turn (rest of the run): aim this fraction of the
                                  # road's width in from its left edge (0.5 = centre)
 
 # states
@@ -70,6 +75,7 @@ FOLLOWING = 'FOLLOWING'
 STOPPED_AT_CROSSWALK = 'STOPPED_AT_CROSSWALK'  # watching for pedestrian motion
 WAITING_TO_CROSS = 'WAITING_TO_CROSS'          # motion seen, waiting CROSS_DELAY
 STOPPED_AT_ROUNDABOUT = 'STOPPED_AT_ROUNDABOUT'
+STOPPED_AT_PURPLE = 'STOPPED_AT_PURPLE'
 LEAVING_STOP = 'LEAVING_STOP'                  # truck clear: a few frames of normal following
 KEEPING_LEFT = 'KEEPING_LEFT'                  # then the left turn
 
@@ -99,7 +105,11 @@ class DriverNode(Node):
         self.still_frames = 0
         self.go_time = None
         self.boost_until = 0.0  # drive at CROSS_SPEED until this time
-        self.last_red = None    # (height, time) of the last red line seen
+        self.red_line = line_detector.LineWatcher(
+            line_detector.RED, STOP_HEIGHT, PASS_HEIGHT, PASS_JUMP, PASS_WINDOW)
+        self.purple_line = line_detector.LineWatcher(
+            line_detector.PURPLE, PURPLE_STOP_HEIGHT, PASS_HEIGHT, PASS_JUMP, PASS_WINDOW)
+        self.purple_reached = False
         self.wide_frames = 0    # consecutive frames with the width band at least ROUNDABOUT_WIDTH
         self.roundabout_done = False  # only stop at the roundabout once
         self.roundabout_stop_time = None
@@ -226,10 +236,16 @@ class DriverNode(Node):
                 self.follow_line(image)
                 if self.roundabout_armed() and self.at_roundabout(image):
                     self.stop_at_roundabout()
+            if (STOP_AT_PURPLE_LINE and self.keep_left_after
+                    and not self.purple_reached and self.state == FOLLOWING):
+                self.check_purple_line(image)
 
         elif self.state == STOPPED_AT_CROSSWALK:
             self.cmd_vel_pub.publish(Twist())
             self.watch_for_motion(image)
+
+        elif self.state == STOPPED_AT_PURPLE:
+            self.cmd_vel_pub.publish(Twist())
 
         elif self.state == STOPPED_AT_ROUNDABOUT:
             self.cmd_vel_pub.publish(Twist())
@@ -280,28 +296,25 @@ class DriverNode(Node):
             self.still_frames = 0  # moving without a still period first: wait it out
 
     def at_crosswalk(self, image):
-        height = red_detector.find_red_line(image)
-        now = self.now()
+        return self.reached_line(self.red_line, image)
 
-        if self.passed_red_line(height, now):
-            self.get_logger().warn('Drove over the red line without catching it, stopping now')
-            return True
+    def check_purple_line(self, image):
+        if self.reached_line(self.purple_line, image):
+            self.purple_reached = True
+            self.cmd_vel_pub.publish(Twist())
+            self.state = STOPPED_AT_PURPLE
+            self.get_logger().info('Purple line reached, stopping')
 
-        if height is None:
-            return False
-        self.last_red = (height, now)
-        self.get_logger().info(f'Red line {height}px above bottom',
-                               throttle_duration_sec=0.5)
-        return height <= STOP_HEIGHT
-
-    def passed_red_line(self, height, now):
-        """True if a close red line just vanished or was replaced by a farther one."""
-        if self.last_red is None:
-            return False
-        last_height, last_time = self.last_red
-        if now - last_time > PASS_WINDOW or last_height > PASS_HEIGHT:
-            return False
-        return height is None or height > last_height + PASS_JUMP
+    def reached_line(self, watcher, image):
+        """Update a LineWatcher and log what it sees. True once the line is reached."""
+        reached, height, passed = watcher.update(image, self.now())
+        name = watcher.color.name
+        if passed:
+            self.get_logger().warn(f'Drove over the {name} line without catching it')
+        elif height is not None:
+            self.get_logger().info(f'{name.capitalize()} line {height}px above bottom',
+                                   throttle_duration_sec=0.5)
+        return reached
 
     def roundabout_armed(self):
         return STOP_AT_ROUNDABOUT and self.roundabout_clue_seen and not self.roundabout_done
