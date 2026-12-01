@@ -14,7 +14,7 @@ from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
 from time_trials_pkg import (grass_camera, grass_detector, grass_follower, lane_detector,
-                             line_detector)
+                             line_detector, yoda_detector)
 from time_trials_pkg.clue_tracker import ClueTracker
 from time_trials_pkg.motion_detector import MotionDetector
 from time_trials_pkg.pid import PID
@@ -32,7 +32,9 @@ SHOW_SIDE_CAMERA = True   # show the side camera that's on in its own window
 # read by any camera. (The left camera is only on in the grass section.)
 CLUE_CAMERAS = {1: 'front', 2: 'right', 3: 'front', 4: 'right', 5: 'left', 6: 'front'}
 START_STATE = 'FOLLOWING'  # 'FOLLOWING' = full run from the normal start (with sim reset),
-                       # 'GRASS' = teleport to GRASS_SPAWN and start in grass mode.
+                       # 'GRASS' = teleport to GRASS_SPAWN and start in grass mode,
+                       # 'PURPLE2' = teleport to PURPLE_2_SPAWN, stopped at the second purple
+                       # line waiting for Yoda (then the preset path).
                        # Override per run with: --ros-args -p start_state:=FOLLOWING
 GRASS_SPAWN = (-0.83, -0.47, 3.1416)  # x, y, yaw: just past the purple line, facing along the grass lane
 RESET_ON_START = True  # teleport robot + NPCs back to spawn when the node starts
@@ -69,6 +71,39 @@ GRASS_EMA_ALPHA = 0.5     # smoothing of line positions (1 = none)
 GRASS_LOST_ROTATE_AFTER = 1.0  # s of keeping the last steer before rotating to search
 GRASS_LOST_SPEED_FACTOR = 0.5  # speed fraction while the lines are lost
 GRASS_SEARCH_TURN = 0.4        # rad/s, in-place rotation toward the last seen line
+
+# second purple line (end of the grass lines): stop, wait for Baby Yoda to come past and
+# leave again, then go. Watched for on the main camera, with the same trigger as the first.
+# Yoda colour settings live in yoda_detector.py (tune with the yoda_tuner script).
+STOP_AT_PURPLE_2 = True
+PURPLE_2_STOP_HEIGHT = PURPLE_STOP_HEIGHT
+PURPLE_2_ARM_FRAMES = 15  # frames in GRASS with no purple in view before watching for the
+                          # second line (so the first one, still in view at the start, is ignored)
+YODA_CONFIRM_FRAMES = 3   # consecutive frames Yoda must be seen in for it to count as arrived
+YODA_GONE_FRAMES = 5      # then consecutive frames without Yoda for it to count as gone
+YODA_GO_DELAY = 0.0       # s to wait after Yoda has gone before going
+YODA_MAX_WAIT = 30.0      # s, go anyway after this long so it can't wait forever
+
+# off-road preset path, played after Yoda. Recorded by driving it by hand with teleop from
+# PURPLE_2_SPAWN; each step is one held teleop command. Grass lines are looked for (on the
+# grass camera) from step PATH_LINES_FROM_STEP on; once both are seen, it goes back to GRASS
+# mode. If the path ends without them, it goes back to GRASS mode anyway (which searches).
+PURPLE_2_SPAWN = (3.70, -0.45, 0.0)  # x, y, yaw for start_state:=PURPLE2 (where the path was recorded from)
+PRESET_PATH = [  # (linear m/s, angular rad/s, seconds)
+    (0.0, 1.0, 0.52),   # odom: +0.00 m, +28 deg
+    (0.5, 0.0, 6.39),   # odom: +3.19 m, +1 deg
+    (0.0, 1.0, 0.48),   # odom: +0.00 m, +27 deg
+    (0.5, 0.0, 2.56),   # odom: +1.27 m, +1 deg
+    (0.0, 1.0, 0.78),   # odom: +0.01 m, +44 deg
+    (0.5, 0.0, 4.71),   # odom: +2.35 m, +0 deg
+    (0.0, -1.0, 0.29),  # odom: +0.01 m, -15 deg
+    (0.5, 0.0, 2.90),   # odom: +1.44 m, -1 deg
+    (0.0, 1.0, 1.18),   # odom: +0.01 m, +66 deg
+]
+PATH_LINES_FROM_STEP = 9  # 1-based step to start looking for the grass lines (9 = the final turn;
+                          # earlier steps pass other grass lanes that must not count)
+PATH_LINES_FRAMES = 3     # consecutive frames with both grass lines before switching to GRASS
+PATH_RATE = 50            # Hz, how often the path player updates the command
 
 # pedestrian crossing (frame differencing while stopped)
 SETTLE_TIME = 0.4     # s to ignore motion after stopping (robot still rocking)
@@ -108,6 +143,9 @@ WAITING_TO_CROSS = 'WAITING_TO_CROSS'          # motion seen, waiting CROSS_DELA
 STOPPED_AT_ROUNDABOUT = 'STOPPED_AT_ROUNDABOUT'
 STOPPED_AT_PURPLE = 'STOPPED_AT_PURPLE'
 GRASS = 'GRASS'                                # off-road: follow the two pale lines
+STOPPED_AT_PURPLE_2 = 'STOPPED_AT_PURPLE_2'    # end of the grass lines: waiting for Yoda
+OFFROAD = 'OFFROAD'                            # after Yoda: playing PRESET_PATH
+PURPLE_2_START = 'PURPLE2'                     # start_state only: start at the second purple line
 LEAVING_STOP = 'LEAVING_STOP'                  # truck clear: a few frames of normal following
 KEEPING_LEFT = 'KEEPING_LEFT'                  # then the left turn
 
@@ -177,6 +215,19 @@ class DriverNode(Node):
         self.purple_line = line_detector.LineWatcher(
             line_detector.PURPLE, PURPLE_STOP_HEIGHT, PASS_HEIGHT, PASS_JUMP, PASS_WINDOW)
         self.purple_reached = False
+        self.purple_2_line = None   # LineWatcher for the second purple line, made in enter_grass
+        self.purple_2_clear = 0     # GRASS frames in a row with no purple in view (arming count)
+        self.yoda = yoda_detector.YodaDetector()
+        self.yoda_frames = 0        # consecutive frames with Yoda in view
+        self.yoda_gone_frames = 0   # consecutive frames without Yoda, once it has arrived
+        self.yoda_arrived = False   # Yoda has been seen at the second purple line
+        self.yoda_go_time = None    # when to leave the second purple line (None = Yoda not gone yet)
+        self.purple_2_done = False  # past the second purple line: don't stop there again
+        self.path_timer = None      # drives PRESET_PATH while OFFROAD
+        self.path_start = None
+        self.path_step = 0          # index of the PRESET_PATH step being played
+        self.path_line_frames = 0   # consecutive frames with both grass lines seen
+        self.path_detector = None
         self.wide_frames = 0    # consecutive frames with the width band at least ROUNDABOUT_WIDTH
         self.roundabout_done = False  # only stop at the roundabout once
         self.roundabout_stop_time = None
@@ -189,7 +240,7 @@ class DriverNode(Node):
         # startup: hold still -> reset (or teleport to the grass) -> hold still START_DELAY -> drive
         self.hold_timer = self.create_timer(0.05, self.hold_still)
         self.start_timer = None
-        if self.start_state == GRASS:
+        if self.start_state in (GRASS, PURPLE_2_START):
             self.reset_timer = self.create_timer(PRE_RESET_DELAY, self.teleport_then_wait)
         elif RESET_ON_START:
             self.reset_timer = self.create_timer(PRE_RESET_DELAY, self.reset_then_wait)
@@ -202,13 +253,16 @@ class DriverNode(Node):
     def teleport_then_wait(self):
         self.reset_timer.cancel()
         self.cmd_vel_pub.publish(Twist())
-        self.spawn_on_grass()
+        if self.start_state == PURPLE_2_START:
+            self.teleport(PURPLE_2_SPAWN, 'the second purple line')
+        else:
+            self.teleport(GRASS_SPAWN, 'the grass section')
         self.cmd_vel_pub.publish(Twist())
         self.start_timer = self.create_timer(START_DELAY, self.start_run)
 
-    def spawn_on_grass(self):
-        """Teleport the robot to GRASS_SPAWN with Gazebo's set_pose service."""
-        x, y, yaw = GRASS_SPAWN
+    def teleport(self, pose, where):
+        """Teleport the robot to pose (x, y, yaw) with Gazebo's set_pose service."""
+        x, y, yaw = pose
         req = (f'name: "my_robot", position: {{x: {x}, y: {y}, z: 0.05}}, '
                f'orientation: {{x: 0, y: 0, z: {math.sin(yaw / 2):.4f}, w: {math.cos(yaw / 2):.4f}}}')
         try:
@@ -216,9 +270,9 @@ class DriverNode(Node):
                             '--reqtype', 'gz.msgs.Pose', '--reptype', 'gz.msgs.Boolean',
                             '--timeout', '3000', '--req', req],
                            check=True, timeout=5, capture_output=True)
-            self.get_logger().info(f'Teleported to the grass section at {GRASS_SPAWN}')
+            self.get_logger().info(f'Teleported to {where} at {pose}')
         except (OSError, subprocess.SubprocessError) as e:
-            self.get_logger().warn(f'Could not teleport to the grass section: {e}')
+            self.get_logger().warn(f'Could not teleport to {where}: {e}')
 
     def reset_then_wait(self):
         self.reset_timer.cancel()
@@ -279,6 +333,10 @@ class DriverNode(Node):
         if self.start_state == GRASS:
             self.get_logger().info('Timer started, starting in GRASS mode')
             self.enter_grass()
+        elif self.start_state == PURPLE_2_START:
+            self.get_logger().info('Timer started, starting at the second purple line')
+            self.use_side_camera('left')  # as if we'd come through the grass section
+            self.stop_at_purple_2()
         else:
             self.get_logger().info('Timer started, following line')
             self.state = FOLLOWING
@@ -384,8 +442,20 @@ class DriverNode(Node):
                 self.enter_grass()
 
         elif self.state == GRASS:
-            if not USE_GRASS_CAMERA or self.grass_camera_stale():
+            if (STOP_AT_PURPLE_2 and not self.purple_2_done
+                    and self.check_purple_2_line(image)):
+                pass  # stopped: now waiting for Yoda
+            elif not USE_GRASS_CAMERA or self.grass_camera_stale():
                 self.grass_step(image)  # main camera (no grass camera, or its frames stopped)
+
+        elif self.state == STOPPED_AT_PURPLE_2:
+            self.cmd_vel_pub.publish(Twist())
+            self.watch_for_yoda(image)
+
+        elif self.state == OFFROAD:
+            # path_tick drives; here only look for the grass lines if the grass camera isn't working
+            if not USE_GRASS_CAMERA or self.grass_camera_stale():
+                self.look_for_grass_lines(image)
 
         elif self.state == STOPPED_AT_ROUNDABOUT:
             self.cmd_vel_pub.publish(Twist())
@@ -462,12 +532,22 @@ class DriverNode(Node):
         self.grass_prev_time = None
         self.grass_lost_since = None
         self.grass_enter_time = self.now()
+        self.purple_2_line = line_detector.LineWatcher(
+            line_detector.PURPLE, PURPLE_2_STOP_HEIGHT, PASS_HEIGHT, PASS_JUMP, PASS_WINDOW)
+        self.purple_2_clear = 0
+        self.subscribe_grass_camera()
+        self.get_logger().info(f'Entering GRASS mode ({GRASS_MODE}, speed {self.grass_speed}, '
+                               f'{"grass" if USE_GRASS_CAMERA else "main"} camera)')
+
+    def subscribe_grass_camera(self):
+        """Start the grass camera (once): its bridge, then our subscription, which makes
+        Gazebo render it. Restarts the startup timeout for grass_camera_stale."""
+        if self.grass_cam_last is None:
+            self.grass_enter_time = self.now()
         if USE_GRASS_CAMERA and self.grass_sub is None:
             self.start_grass_camera()  # already running if we came through the purple line
             self.grass_sub = self.create_subscription(
                 Image, grass_camera.TOPIC, self.grass_image_callback, 1)
-        self.get_logger().info(f'Entering GRASS mode ({GRASS_MODE}, speed {self.grass_speed}, '
-                               f'{"grass" if USE_GRASS_CAMERA else "main"} camera)')
 
     def grass_image_callback(self, msg):
         try:
@@ -478,6 +558,8 @@ class DriverNode(Node):
         self.grass_cam_last = self.now()
         if self.state == GRASS:
             self.grass_step(image)
+        elif self.state == OFFROAD:
+            self.look_for_grass_lines(image)
 
     def grass_camera_stale(self):
         """True if the grass camera hasn't sent a frame for GRASS_CAMERA_TIMEOUT s."""
@@ -528,6 +610,126 @@ class DriverNode(Node):
             self.grass_pid.reset()
             self.grass_prev_time = None
         self.cmd_vel_pub.publish(move)
+
+    # ---------- second purple line + Baby Yoda ----------
+    def check_purple_2_line(self, image):
+        """In GRASS: watch for the second purple line and stop there. Only armed once
+        no purple has been seen for PURPLE_2_ARM_FRAMES frames, since the first line
+        is still in view when GRASS starts. Returns True if it just stopped."""
+        if self.purple_2_clear < PURPLE_2_ARM_FRAMES:
+            seen = line_detector.find_line(image, line_detector.PURPLE) is not None
+            self.purple_2_clear = 0 if seen else self.purple_2_clear + 1
+            if self.purple_2_clear == PURPLE_2_ARM_FRAMES:
+                self.get_logger().info('First purple line out of view, watching for the second')
+            return False
+        if not self.reached_line(self.purple_2_line, image):
+            return False
+        self.stop_at_purple_2()
+        return True
+
+    def stop_at_purple_2(self):
+        self.cmd_vel_pub.publish(Twist())
+        self.state = STOPPED_AT_PURPLE_2
+        self.purple_2_done = True
+        self.stop_time = self.now()
+        self.yoda_frames = 0
+        self.yoda_gone_frames = 0
+        self.yoda_arrived = False
+        self.yoda_go_time = None
+        self.subscribe_grass_camera()  # needed for the preset path (already on if we came via GRASS)
+        self.get_logger().info('At the second purple line, stopping and looking for Yoda')
+
+    def watch_for_yoda(self, image):
+        found, coat_area, skin_area, view = self.yoda.detect(image)
+        cv2.imshow('yoda', cv2.resize(view, None, fx=0.6, fy=0.6))
+
+        now = self.now()
+        waited = now - self.stop_time
+        if waited < SETTLE_TIME:
+            return  # robot still rocking from the stop
+
+        self.yoda_frames = self.yoda_frames + 1 if found else 0
+        self.yoda_gone_frames = 0 if found else self.yoda_gone_frames + 1
+        self.get_logger().info(f'Yoda check ({"arrived" if self.yoda_arrived else "waiting"}): '
+                               f'coat {coat_area}px  skin {skin_area}px  '
+                               f'seen {self.yoda_frames}  gone {self.yoda_gone_frames} frames',
+                               throttle_duration_sec=0.5)
+        if not self.yoda_arrived and self.yoda_frames >= YODA_CONFIRM_FRAMES:
+            self.yoda_arrived = True
+            self.get_logger().info('Yoda arrived at the purple line, waiting for it to leave')
+        elif (self.yoda_arrived and self.yoda_go_time is None
+                and self.yoda_gone_frames >= YODA_GONE_FRAMES):
+            self.yoda_go_time = now + YODA_GO_DELAY
+            self.get_logger().info(f'Yoda has left, going in {YODA_GO_DELAY:.1f}s')
+
+        if self.yoda_go_time is not None and now >= self.yoda_go_time:
+            self.start_offroad()
+        elif waited >= YODA_MAX_WAIT:
+            what = 'Yoda still here' if self.yoda_arrived else 'No Yoda'
+            self.get_logger().warn(f'{what} after {YODA_MAX_WAIT:.0f}s, going anyway')
+            self.start_offroad()
+
+    # ---------- off-road preset path ----------
+    def start_offroad(self):
+        self.state = OFFROAD
+        try:
+            cv2.destroyWindow('yoda')
+        except cv2.error:
+            pass
+        self.path_start = self.now()
+        self.path_step = -1
+        self.path_line_frames = 0
+        self.path_detector = grass_detector.GrassDetector()  # fresh: full search, no old lines
+        total = sum(secs for _, _, secs in PRESET_PATH)
+        self.get_logger().info(f'Playing the preset path ({len(PRESET_PATH)} steps, {total:.1f}s), '
+                               f'grass lines from step {PATH_LINES_FROM_STEP}')
+        self.path_timer = self.create_timer(1 / PATH_RATE, self.path_tick)
+        self.path_tick()
+
+    def path_tick(self):
+        """Timer while OFFROAD: send the PRESET_PATH command for the time since it started."""
+        if self.state != OFFROAD:
+            return
+        t = self.now() - self.path_start
+        step_end = 0.0
+        for i, (lin, ang, secs) in enumerate(PRESET_PATH):
+            step_end += secs
+            if t < step_end:
+                break
+        else:
+            self.get_logger().info('Preset path done without seeing the grass lines, '
+                                   'back to grass following (it will search for them)')
+            self.leave_offroad()
+            return
+        if i != self.path_step:
+            self.path_step = i
+            self.get_logger().info(f'Path step {i + 1}/{len(PRESET_PATH)}: linear {lin:+.2f}  '
+                                   f'angular {ang:+.2f}  for {secs:.2f}s')
+        move = Twist()
+        move.linear.x = lin
+        move.angular.z = ang
+        self.cmd_vel_pub.publish(move)
+
+    def look_for_grass_lines(self, image):
+        """While OFFROAD: from PATH_LINES_FROM_STEP on, go back to GRASS once both grass
+        lines have been seen PATH_LINES_FRAMES frames in a row."""
+        if self.path_step + 1 < PATH_LINES_FROM_STEP:
+            return
+        det = self.path_detector.detect(image)
+        both = det['left'] is not None and det['right'] is not None
+        self.path_line_frames = self.path_line_frames + 1 if both else 0
+        cv2.imshow('grass', cv2.resize(grass_detector.draw_debug(image, det), None,
+                                       fx=0.6, fy=0.6))
+        if self.path_line_frames >= PATH_LINES_FRAMES:
+            self.get_logger().info(f'Grass lines found on path step {self.path_step + 1}, '
+                                   f'back to grass following')
+            self.leave_offroad()
+
+    def leave_offroad(self):
+        if self.path_timer is not None:
+            self.destroy_timer(self.path_timer)
+            self.path_timer = None
+        self.enter_grass()
 
     def reached_line(self, watcher, image):
         """Update a LineWatcher and log what it sees. True once the line is reached."""
