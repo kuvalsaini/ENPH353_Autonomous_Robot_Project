@@ -22,6 +22,8 @@ PASSWORD = 'multi21'
 START_TIMER_MSG = f'{TEAM},{PASSWORD},0,nothing'
 
 READ_CLUES = True      # read clue boards with the CNNs and submit them to the score tracker
+RIGHT_CAMERA_CLUES = True  # also read clue boards from the right-facing camera
+SHOW_RIGHT_CAMERA = True   # show the right camera feed in its own window
 RESET_ON_START = True  # teleport robot + NPCs back to spawn when the node starts
 PRE_RESET_DELAY = 0.5  # s of sending stop before resetting, so it gets through
 START_DELAY = 2.0     # s to hold still (after the reset, if any) before driving
@@ -86,12 +88,17 @@ class DriverNode(Node):
 
         self.bridge = CvBridge()
         self.clues = self.load_clue_reader() if READ_CLUES else None
+        self.right_clues = None  # second tracker for the right camera, sharing the same CNNs
+        if self.clues is not None and RIGHT_CAMERA_CLUES:
+            self.right_clues = ClueTracker(self.clues.reader, share_with=self.clues)
         self.pid = PID(kp=0.006, ki=0.0, kd=0.0, output_limit=1.4)
 
         self.cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 1)
         self.score_pub = self.create_publisher(String, '/score_tracker', 10)
         self.image_sub = self.create_subscription(
             Image, '/camera/image_raw', self.image_callback, 1)
+        self.right_image_sub = self.create_subscription(
+            Image, '/right_camera/image_raw', self.right_image_callback, 1)
 
         self.state = WAITING
         self.prev_time = None
@@ -165,9 +172,10 @@ class DriverNode(Node):
             self.get_logger().error(f'Clue reading disabled: {e}')
             return None
 
-    def read_clues(self, image):
+    def read_clues(self, image, tracker=None):
+        tracker = tracker or self.clues
         try:
-            submissions = self.clues.update(image, self.now())
+            submissions = tracker.update(image, self.now())
         except Exception as e:  # never let a bad read crash the driver mid-run
             self.get_logger().error(f'Clue read failed: {e}', throttle_duration_sec=2.0)
             return
@@ -214,6 +222,23 @@ class DriverNode(Node):
         return self.get_clock().now().nanoseconds / 1e9
 
     # ---------- camera ----------
+
+    def right_image_callback(self, msg):
+        """Right-facing camera: only used to read clue boards."""
+        if self.right_clues is None and not SHOW_RIGHT_CAMERA:
+            return
+        try:
+            image = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
+        except CvBridgeError as e:
+            self.get_logger().error(str(e))
+            return
+
+        if SHOW_RIGHT_CAMERA:
+            cv2.imshow('right-image', image)
+            cv2.waitKey(1)
+
+        if self.right_clues is not None and self.state != WAITING:
+            self.read_clues(image, self.right_clues)
 
     def image_callback(self, msg):
         try:
