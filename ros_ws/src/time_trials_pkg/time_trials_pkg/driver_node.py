@@ -52,6 +52,7 @@ PURPLE_STOP_HEIGHT = 57   # stop when the purple line is this many px above the 
 ENTER_GRASS_AFTER_PURPLE = True
 USE_GRASS_CAMERA = True    # in GRASS mode, use the 130 deg grass camera instead of the main one
 GRASS_CAMERA_TIMEOUT = 1.0  # s without grass camera frames before falling back to the main camera
+GRASS_CAMERA_STARTUP = 3.0  # s to wait for the first grass camera frame (bridge starting up)
 GRASS_AFTER_PURPLE_DELAY = 0.5  # s stopped at the purple line before starting GRASS mode
 GRASS_KP = 0.0075       # defaults for the grass_kp / grass_kd / grass_speed ROS parameters
 GRASS_KD = 0.0
@@ -129,8 +130,9 @@ class DriverNode(Node):
         self.grass_last_turn = 0.0
         self.grass_lost_since = None
         self.purple_stop_time = None
-        # grass camera: lazy bridge (Gazebo only renders it once we subscribe in enter_grass)
-        self.grass_bridge = grass_camera.start_bridge() if USE_GRASS_CAMERA else None
+        # grass camera: its bridge is only started at the purple line (start_grass_camera), and
+        # Gazebo only renders it once we subscribe in enter_grass, so it's off until grass mode
+        self.grass_bridge = None
         self.grass_sub = None
         self.grass_enter_time = None
         self.grass_cam_last = None  # time of the last grass camera frame
@@ -405,8 +407,14 @@ class DriverNode(Node):
             self.state = STOPPED_AT_PURPLE
             self.purple_stop_time = self.now()
             self.get_logger().info('Purple line reached, stopping')
+            self.start_grass_camera()  # bridge starts up while we're stopped
 
     # ---------- off-road (grass) ----------
+
+    def start_grass_camera(self):
+        """Start the grass camera's bridge (once). Nothing is rendered until enter_grass subscribes."""
+        if USE_GRASS_CAMERA and self.grass_bridge is None:
+            self.grass_bridge = grass_camera.start_bridge()
 
     def enter_grass(self):
         self.state = GRASS
@@ -416,6 +424,7 @@ class DriverNode(Node):
         self.grass_lost_since = None
         self.grass_enter_time = self.now()
         if USE_GRASS_CAMERA and self.grass_sub is None:
+            self.start_grass_camera()  # already running if we came through the purple line
             self.grass_sub = self.create_subscription(
                 Image, grass_camera.TOPIC, self.grass_image_callback, 1)
         self.get_logger().info(f'Entering GRASS mode ({GRASS_MODE}, speed {self.grass_speed}, '
@@ -433,8 +442,10 @@ class DriverNode(Node):
 
     def grass_camera_stale(self):
         """True if the grass camera hasn't sent a frame for GRASS_CAMERA_TIMEOUT s."""
-        last = self.grass_cam_last if self.grass_cam_last is not None else self.grass_enter_time
-        stale = self.now() - last > GRASS_CAMERA_TIMEOUT
+        if self.grass_cam_last is None:  # no frame yet: give the bridge time to start up
+            stale = self.now() - self.grass_enter_time > GRASS_CAMERA_STARTUP
+        else:
+            stale = self.now() - self.grass_cam_last > GRASS_CAMERA_TIMEOUT
         if stale:
             self.get_logger().warn('No grass camera frames, using the main camera '
                                    '(restart the sim if the robot was spawned before the camera '
