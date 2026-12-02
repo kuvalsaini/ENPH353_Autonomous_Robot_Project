@@ -32,7 +32,7 @@ SHOW_SIDE_CAMERA = True   # show the side camera that's on in its own window
 # A camera ignores boards assigned to another camera. Boards not listed here can be
 # read by any camera. (The left camera is only on in the grass section.)
 CLUE_CAMERAS = {1: 'front', 2: 'right', 3: 'front', 4: 'right', 5: 'left', 6: 'front'}
-START_STATE = 'GRASS'  # 'FOLLOWING' = full run from the normal start (with sim reset),
+START_STATE = 'FOLLOWING'  # 'FOLLOWING' = full run from the normal start (with sim reset),
                        # 'GRASS' = teleport to GRASS_SPAWN and start in grass mode,
                        # 'BRIDGE' = teleport to BRIDGE_SPAWN, start in grass mode already
                        # watching for the bridge (no need to read clue 5 first).
@@ -90,6 +90,9 @@ GRASS_SEARCH_TURN = 0.4        # rad/s, in-place rotation toward the last seen l
 # play PRESET_PATH. Watched for on the main camera, with the same trigger as the first line.
 STOP_AT_PURPLE_2 = True
 PURPLE_2_STOP_HEIGHT = PURPLE_STOP_HEIGHT
+PURPLE_2_PASS_HEIGHT = 240  # 'drove over it' safety net: the line vanishing after being this close
+                            # counts as reached (wider than PASS_HEIGHT: on the bend the line can
+                            # drop out of view a bit further away; squaring up then finds it)
 PURPLE_2_AFTER_BRIDGE_ROW_FRACTION = 0.02  # after the bridge, until the stop: a row counts as the
                                            # second purple line with this fraction of its width
                                            # purple (normally line_detector.MIN_ROW_FRACTION = 0.1),
@@ -109,6 +112,11 @@ ALIGN_SEARCH_TURN = 0.5   # rad/s, spin clockwise on the spot while the line isn
 ALIGN_SEARCH_MAX = 1.0    # full turns to spin looking for the line before carrying on
 ALIGN_MIN_AREA = 300      # px, smallest purple blob that counts as the line
 ALIGN_FLIP = False        # set True if it turns the wrong way (away from level)
+# after squaring up: creep forward (staying square) until the line is PURPLE_2_STOP_HEIGHT px
+# above the image bottom, so the path always starts the same distance from it
+APPROACH_SPEED = 0.15     # m/s
+APPROACH_MAX_TIME = 6.0   # s, stop creeping after this long
+APPROACH_LOST_FRAMES = 5  # frames without the line before giving up on creeping
 
 # off-road preset path, played after squaring up at the second purple line. Recorded by driving
 # it by hand with teleop from there; each step is one held teleop command.
@@ -153,8 +161,9 @@ YODA_CHECK_AFTER_STEP = 5    # 1-based (5 = the right turn after the long straig
                              # The right camera is turned on at the start of this step.
 YODA_CLEAR_TIME = 1.5        # s (sim) of no motion that means Yoda isn't nearby
 YODA_GONE_FRAMES = 5         # frames in a row with no motion = Yoda is off the screen
-YODA_AFTER_GONE = 1.0        # s (sim) to wait after Yoda has gone off the screen
-YODA_MOTION_MIN_AREA = 1500  # px, smallest moving blob that counts as Yoda
+YODA_AFTER_GONE = 1.5        # s (sim) to wait after Yoda has gone off the screen
+YODA_MOTION_MIN_AREA = 100   # px, smallest moving blob that counts as Yoda (far away it moves
+                             # only ~200 px; with nothing moving the blobs are 0 px)
 YODA_MAX_WAIT = 20.0         # s (sim), carry on anyway after this long
 # The step durations are SIM seconds (from /clock), so a slow sim (real time factor < 1) still
 # drives the recorded distances and angles, just more slowly. Falls back to the wall clock if
@@ -529,6 +538,9 @@ class DriverNode(Node):
             if not self.aligned:
                 self.align_step(image)  # square up to the line first
                 return
+            if not self.approached:
+                self.approach_step(image)  # then creep up to the stop distance
+                return
             self.cmd_vel_pub.publish(Twist())
             if self.now() - self.stop_time >= PURPLE_2_WAIT:
                 self.start_offroad()
@@ -676,7 +688,7 @@ class DriverNode(Node):
         self.grass_enter_time = self.now()
         if rearm_purple_2 or self.purple_2_line is None:
             self.purple_2_line = line_detector.LineWatcher(
-                line_detector.PURPLE, PURPLE_2_STOP_HEIGHT, PASS_HEIGHT, PASS_JUMP, PASS_WINDOW)
+                line_detector.PURPLE, PURPLE_2_STOP_HEIGHT, PURPLE_2_PASS_HEIGHT, PASS_JUMP, PASS_WINDOW)
             self.purple_2_clear = 0
         self.subscribe_grass_camera()
         self.get_logger().info(f'Entering GRASS mode ({GRASS_MODE}, speed {self.grass_speed}, '
@@ -790,6 +802,7 @@ class DriverNode(Node):
         self.purple_2_done = True
         self.stop_time = self.now()
         self.aligned = False
+        self.approached = False
         self.align_start = self.now()
         self.align_ok_frames = 0
         self.align_seen_time = None  # when the line was first seen (None = still searching)
@@ -852,8 +865,48 @@ class DriverNode(Node):
                 self.get_logger().warn('Could not square up (' + (
                     f'no purple line in {ALIGN_SEARCH_MAX:g} full turn(s)' if self.align_seen_time is None
                     else f'not level after {ALIGN_MAX_TIME:.0f}s, line at {angle}') + '), carrying on')
+                self.approached = True  # nothing to creep up to
             else:
                 self.get_logger().info(f'Square to the purple line ({angle:+.1f} deg)')
+                self.approach_start = now
+                self.approach_lost = 0
+
+    def approach_step(self, image):
+        """After squaring up: creep forward, staying square, until the line is at the stop height."""
+        now = self.now()
+        height = line_detector.find_line(image, line_detector.PURPLE, self.purple_2_line.min_row_fraction)
+        angle, _ = line_detector.find_line_angle(image, line_detector.PURPLE, ALIGN_MIN_AREA)
+        move = Twist()
+        done = None  # reason the approach is over
+        if height is None or angle is None:
+            self.approach_lost += 1
+            if self.approach_lost >= APPROACH_LOST_FRAMES:
+                done = 'lost the line'
+        elif height <= PURPLE_2_STOP_HEIGHT:
+            done = f'line {height}px above bottom'
+        else:
+            self.approach_lost = 0
+            move.linear.x = APPROACH_SPEED
+            turn = ALIGN_KP * angle * (1 if ALIGN_FLIP else -1)  # keep square while creeping
+            move.angular.z = max(-ALIGN_MAX_TURN, min(ALIGN_MAX_TURN, turn))
+            self.get_logger().info(f'Creeping up: line {height}px above bottom (stop at '
+                                   f'{PURPLE_2_STOP_HEIGHT}), {angle:+.1f} deg',
+                                   throttle_duration_sec=0.5)
+        if done is None and now - self.approach_start > APPROACH_MAX_TIME:
+            done = f'{APPROACH_MAX_TIME:.0f}s limit'
+        if done is None:
+            self.cmd_vel_pub.publish(move)
+            return
+        self.cmd_vel_pub.publish(Twist())
+        self.approached = True
+        self.stop_time = now  # the wait starts from here
+        self.get_logger().info(f'At the stop distance ({done})')
+        if angle is not None and abs(angle) > 2 * ALIGN_TOLERANCE:
+            self.get_logger().info(f'Off square after creeping ({angle:+.1f} deg), squaring up again')
+            self.aligned = False  # square up once more (approached stays True)
+            self.align_seen_time = now
+            self.align_ok_frames = 0
+            self.align_last = now
 
     # ---------- off-road preset path ----------
     def start_offroad(self):
