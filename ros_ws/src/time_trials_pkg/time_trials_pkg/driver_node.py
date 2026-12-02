@@ -144,6 +144,18 @@ MOUNTAIN_GRASS_KP = 0.0075   # grass line following after the preset path (inste
 MOUNTAIN_GRASS_SPEED = 0.65  # m/s, grass line following after the preset path
 MOUNTAIN_GRASS_FIND_TIME = 2.0  # s to stand still looking for the lines after the path (instead of
                                 # creeping forward); then the normal lost/search behaviour
+# Yoda on the off-road path: once step YODA_CHECK_AFTER_STEP (the right turn) is done, the robot
+# stops and watches the right camera with frame differencing (robot standing still, like the
+# crosswalk). It carries on with the path once nothing has moved for YODA_CLEAR_TIME s, or, if
+# Yoda was seen moving, once it's off the screen (no motion for YODA_GONE_FRAMES frames) plus
+# YODA_AFTER_GONE s.
+YODA_CHECK_AFTER_STEP = 5    # 1-based (5 = the right turn after the long straight); None = off.
+                             # The right camera is turned on at the start of this step.
+YODA_CLEAR_TIME = 1.5        # s (sim) of no motion that means Yoda isn't nearby
+YODA_GONE_FRAMES = 5         # frames in a row with no motion = Yoda is off the screen
+YODA_AFTER_GONE = 1.0        # s (sim) to wait after Yoda has gone off the screen
+YODA_MOTION_MIN_AREA = 1500  # px, smallest moving blob that counts as Yoda
+YODA_MAX_WAIT = 20.0         # s (sim), carry on anyway after this long
 # The step durations are SIM seconds (from /clock), so a slow sim (real time factor < 1) still
 # drives the recorded distances and angles, just more slowly. Falls back to the wall clock if
 # /clock isn't being published.
@@ -426,9 +438,10 @@ class DriverNode(Node):
 
     # ---------- camera ----------
 
-    def use_side_camera(self, side):
-        """Turn on the 'right' or 'left' side camera and turn the other one off."""
-        if side == self.side_camera or (not self.side_clues and not SHOW_SIDE_CAMERA):
+    def use_side_camera(self, side, force=False):
+        """Turn on the 'right' or 'left' side camera and turn the other one off.
+        @param force turn it on even if no clue reading / window needs it (Yoda check)"""
+        if side == self.side_camera or (not force and not self.side_clues and not SHOW_SIDE_CAMERA):
             return
         old = self.side_camera
         if old is not None:
@@ -461,6 +474,9 @@ class DriverNode(Node):
 
         if side in self.side_clues and self.state != WAITING:
             self.read_clues(image, self.side_clues[side])
+
+        if side == 'right' and self.state == OFFROAD:
+            self.check_for_yoda(image)
 
     def image_callback(self, msg):
         try:
@@ -846,6 +862,12 @@ class DriverNode(Node):
         self.path_step = -1
         self.path_line_frames = 0
         self.path_detector = grass_detector.GrassDetector()  # fresh: full search, no old lines
+        self.yoda_checking = False     # stopped after YODA_CHECK_AFTER_STEP, watching for Yoda
+        self.yoda_check_done = False
+        self.yoda_check_start = None   # sim time the stop started
+        self.yoda_last_motion = None   # sim time Yoda was last seen moving (None = not seen)
+        self.yoda_side_before = None   # side camera to switch back to after the check
+        self.yoda_motion = MotionDetector(min_blob_area=YODA_MOTION_MIN_AREA)
         total = sum(secs for _, _, secs in PRESET_PATH)
         self.get_logger().info(f'Playing the preset path ({len(PRESET_PATH)} steps, {total:.1f}s), '
                                f'grass lines from step {PATH_LINES_FROM_STEP}')
@@ -867,6 +889,13 @@ class DriverNode(Node):
         """Timer while OFFROAD: send the PRESET_PATH command for the time since it started."""
         if self.state != OFFROAD:
             return
+        if self.yoda_checking:  # stopped, watching for Yoda (check_for_yoda decides when to go)
+            self.cmd_vel_pub.publish(Twist())
+            if self.sim_now() - self.yoda_check_start > YODA_MAX_WAIT:
+                self.get_logger().warn(f'Yoda check: still not clear after {YODA_MAX_WAIT:.0f}s, '
+                                       'carrying on')
+                self.finish_yoda_check()
+            return
         t = self.sim_now() - self.path_start
         step_end = 0.0
         for i, (lin, ang, secs) in enumerate(PRESET_PATH):
@@ -877,6 +906,10 @@ class DriverNode(Node):
             self.get_logger().info('Preset path done without seeing the grass lines, '
                                    'back to grass following (it will search for them)')
             self.leave_offroad()
+            return
+        if (YODA_CHECK_AFTER_STEP is not None and not self.yoda_check_done
+                and i >= YODA_CHECK_AFTER_STEP):  # the check step is finished: stop and look
+            self.start_yoda_check()
             return
         if PATH_GRASS_AFTER_STEP is not None and i >= PATH_GRASS_AFTER_STEP:
             self.get_logger().info(f'Path step {PATH_GRASS_AFTER_STEP}/{len(PRESET_PATH)} done, '
@@ -902,6 +935,10 @@ class DriverNode(Node):
             self.path_step = i
             self.get_logger().info(f'Path step {i + 1}/{len(PRESET_PATH)}: linear {lin:+.2f}  '
                                    f'angular {ang:+.2f}  for {secs:.2f}s')
+            if i + 1 == YODA_CHECK_AFTER_STEP and self.yoda_side_before is None:
+                # right camera on now, so its frames are coming in when the check starts
+                self.yoda_side_before = self.side_camera
+                self.use_side_camera('right', force=True)
         move = Twist()
         move.linear.x = lin
         move.angular.z = ang
@@ -921,6 +958,69 @@ class DriverNode(Node):
             self.get_logger().info(f'Grass lines found on path step {self.path_step + 1}, '
                                    f'back to grass following')
             self.leave_offroad()
+
+    def start_yoda_check(self):
+        """Stop where the path is (it's frozen until finish_yoda_check) and watch for Yoda."""
+        self.cmd_vel_pub.publish(Twist())
+        self.yoda_checking = True
+        self.yoda_check_start = self.sim_now()
+        self.yoda_last_motion = None
+        self.yoda_gone_frames = 0
+        self.yoda_gone_since = None  # sim time Yoda went off the screen (None = not gone yet)
+        self.yoda_motion.reset()
+        self.get_logger().info(f'Path step {YODA_CHECK_AFTER_STEP} done: stopped, checking the '
+                               f'right camera for Yoda')
+
+    def check_for_yoda(self, image):
+        """Right camera frames while stopped for the Yoda check: go once it's quiet."""
+        if not self.yoda_checking:
+            return
+        moving, area, view = self.yoda_motion.update(image)
+        if view is not None:
+            cv2.imshow('yoda-motion', view)
+        now = self.sim_now()
+        if now - self.yoda_check_start < SETTLE_TIME:
+            return  # robot still rocking from the stop; keep updating the previous frame
+        if moving:
+            if self.yoda_last_motion is None:
+                self.get_logger().info(f'Yoda moving nearby ({area}px), waiting until it is off the screen')
+            elif self.yoda_gone_since is not None:
+                self.get_logger().info(f'Yoda back on the screen ({area}px), waiting again')
+            self.yoda_last_motion = now
+            self.yoda_gone_frames = 0
+            self.yoda_gone_since = None
+        elif self.yoda_last_motion is not None:
+            self.yoda_gone_frames += 1
+            if self.yoda_gone_frames == YODA_GONE_FRAMES:
+                self.yoda_gone_since = now
+                self.get_logger().info(f'Yoda off the screen, going in {YODA_AFTER_GONE:.0f}s')
+
+        if self.yoda_last_motion is not None:  # Yoda was seen: go once it's gone + YODA_AFTER_GONE
+            self.get_logger().info(f'Yoda check: largest moving blob {area}px, '
+                                   f'{self.yoda_gone_frames} frames without motion',
+                                   throttle_duration_sec=0.5)
+            if self.yoda_gone_since is not None and now - self.yoda_gone_since >= YODA_AFTER_GONE:
+                self.get_logger().info('Yoda gone, carrying on with the path')
+                self.finish_yoda_check()
+            return
+        quiet = now - (self.yoda_check_start + SETTLE_TIME)
+        self.get_logger().info(f'Yoda check: largest moving blob {area}px, quiet for {quiet:.1f}/'
+                               f'{YODA_CLEAR_TIME:.1f}s', throttle_duration_sec=0.5)
+        if quiet >= YODA_CLEAR_TIME:
+            self.get_logger().info('No Yoda nearby, carrying on with the path')
+            self.finish_yoda_check()
+
+    def finish_yoda_check(self):
+        self.path_start += self.sim_now() - self.yoda_check_start  # resume where the path stopped
+        self.yoda_checking = False
+        self.yoda_check_done = True
+        if self.yoda_side_before is not None:
+            self.use_side_camera(self.yoda_side_before)
+            self.yoda_side_before = None
+        try:
+            cv2.destroyWindow('yoda-motion')
+        except cv2.error:
+            pass
 
     def leave_offroad(self):
         if self.path_timer is not None:
