@@ -10,6 +10,7 @@ import rclpy
 from cv_bridge import CvBridge, CvBridgeError
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
+from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
@@ -136,6 +137,16 @@ PRESET_PATH = [  # (linear m/s, angular rad/s, seconds)
 PATH_LINES_FROM_STEP = 16  # 1-based step to start looking for the grass lines (16 = after the last turn)
 PATH_LINES_FRAMES = 5     # consecutive frames with both grass lines before switching to GRASS
 PATH_RATE = 50            # Hz, how often the path player updates the command
+PATH_STOP_AFTER_STEP = None  # for testing: stop for good after this step (1-based); None = off
+PATH_GRASS_AFTER_STEP = 14   # after this step (1-based), stop the path and go back to grass line
+                             # following with the MOUNTAIN_GRASS settings; None = play the rest
+MOUNTAIN_GRASS_KP = 0.0075   # grass line following after the preset path (instead of grass_kp)
+MOUNTAIN_GRASS_SPEED = 0.65  # m/s, grass line following after the preset path
+MOUNTAIN_GRASS_FIND_TIME = 2.0  # s to stand still looking for the lines after the path (instead of
+                                # creeping forward); then the normal lost/search behaviour
+# The step durations are SIM seconds (from /clock), so a slow sim (real time factor < 1) still
+# drives the recorded distances and angles, just more slowly. Falls back to the wall clock if
+# /clock isn't being published.
 
 # pedestrian crossing (frame differencing while stopped)
 SETTLE_TIME = 0.4     # s to ignore motion after stopping (robot still rocking)
@@ -177,6 +188,7 @@ STOPPED_AT_PURPLE = 'STOPPED_AT_PURPLE'
 GRASS = 'GRASS'                                # off-road: follow the two pale lines
 STOPPED_AT_PURPLE_2 = 'STOPPED_AT_PURPLE_2'    # end of the grass lines: squaring up, then waiting
 OFFROAD = 'OFFROAD'                            # after the second purple line: playing PRESET_PATH
+PATH_STOPPED = 'PATH_STOPPED'                  # stopped partway through the path (PATH_STOP_AFTER_STEP)
 BRIDGE_START = 'BRIDGE'                        # start_state only: start just before the bridge
 BRIDGE = 'BRIDGE'                              # on the bridge: follow the grass centroid
 LEAVING_STOP = 'LEAVING_STOP'                  # truck clear: a few frames of normal following
@@ -213,6 +225,7 @@ class DriverNode(Node):
         self.grass_detector = grass_detector.GrassDetector()  # remembers lines between frames
         self.grass_last_turn = 0.0
         self.grass_lost_since = None
+        self.grass_find_until = None  # stand still looking for the lines until this time (after the path)
         self.purple_stop_time = None
         # grass camera: its bridge is only started at the purple line (start_grass_camera), and
         # Gazebo only renders it once we subscribe in enter_grass, so it's off until grass mode
@@ -222,6 +235,8 @@ class DriverNode(Node):
         self.grass_cam_last = None  # time of the last grass camera frame
 
         self.cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 1)
+        self.sim_time = None  # latest /clock (sim seconds), only used to play PRESET_PATH
+        self.create_subscription(Clock, '/clock', self.on_clock, 10)
         self.score_pub = self.create_publisher(String, '/score_tracker', 10)
         self.image_sub = self.create_subscription(
             Image, '/camera/image_raw', self.image_callback, 1)
@@ -701,6 +716,7 @@ class DriverNode(Node):
 
         if target is not None:
             self.grass_lost_since = None
+            self.grass_find_until = None  # found: drive normally from now on
             error = image.shape[1] // 2 - target  # + = target left of centre = turn left
             move.linear.x = self.grass_speed
             move.angular.z = self.grass_pid.update(error, dt)
@@ -710,6 +726,12 @@ class DriverNode(Node):
                 self.get_logger().info(f'Grass lane width {width:.0f}px '
                                        f'(GRASS_HALF_LANE_PX = {GRASS_HALF_LANE_PX})',
                                        throttle_duration_sec=1.0)
+        elif self.grass_find_until is not None and now < self.grass_find_until:
+            # just came off the preset path: stand still until the lines are found
+            self.get_logger().info('Looking for the grass lines (standing still)',
+                                   throttle_duration_sec=0.5)
+            self.grass_pid.reset()
+            self.grass_prev_time = None
         else:
             if self.grass_lost_since is None:
                 self.grass_lost_since = now
@@ -820,7 +842,7 @@ class DriverNode(Node):
     # ---------- off-road preset path ----------
     def start_offroad(self):
         self.state = OFFROAD
-        self.path_start = self.now()
+        self.path_start = self.sim_now()
         self.path_step = -1
         self.path_line_frames = 0
         self.path_detector = grass_detector.GrassDetector()  # fresh: full search, no old lines
@@ -830,11 +852,22 @@ class DriverNode(Node):
         self.path_timer = self.create_timer(1 / PATH_RATE, self.path_tick)
         self.path_tick()
 
+    def on_clock(self, msg):
+        self.sim_time = msg.clock.sec + msg.clock.nanosec / 1e9
+
+    def sim_now(self):
+        """Sim time in seconds (from /clock), or the wall clock if /clock hasn't arrived."""
+        if self.sim_time is None:
+            self.get_logger().warn('No /clock: preset path timed on the wall clock',
+                                   throttle_duration_sec=5.0)
+            return self.now()
+        return self.sim_time
+
     def path_tick(self):
         """Timer while OFFROAD: send the PRESET_PATH command for the time since it started."""
         if self.state != OFFROAD:
             return
-        t = self.now() - self.path_start
+        t = self.sim_now() - self.path_start
         step_end = 0.0
         for i, (lin, ang, secs) in enumerate(PRESET_PATH):
             step_end += secs
@@ -844,6 +877,26 @@ class DriverNode(Node):
             self.get_logger().info('Preset path done without seeing the grass lines, '
                                    'back to grass following (it will search for them)')
             self.leave_offroad()
+            return
+        if PATH_GRASS_AFTER_STEP is not None and i >= PATH_GRASS_AFTER_STEP:
+            self.get_logger().info(f'Path step {PATH_GRASS_AFTER_STEP}/{len(PRESET_PATH)} done, '
+                                   f'back to grass line following (mountain: kp '
+                                   f'{MOUNTAIN_GRASS_KP}, speed {MOUNTAIN_GRASS_SPEED})')
+            self.grass_pid.kp = MOUNTAIN_GRASS_KP
+            self.grass_speed = MOUNTAIN_GRASS_SPEED
+            # fresh follower: no line memory / turn hold left over from before the path
+            self.grass = grass_follower.GrassFollower(GRASS_HALF_LANE_PX, GRASS_EMA_ALPHA, GRASS_MODE)
+            self.cmd_vel_pub.publish(Twist())  # stop: don't coast on step 14's forward command
+            self.leave_offroad()
+            self.grass_find_until = self.now() + MOUNTAIN_GRASS_FIND_TIME  # stand still until lines
+            return
+        if PATH_STOP_AFTER_STEP is not None and i >= PATH_STOP_AFTER_STEP:
+            self.cmd_vel_pub.publish(Twist())
+            self.destroy_timer(self.path_timer)
+            self.path_timer = None
+            self.state = PATH_STOPPED  # no state code drives in PATH_STOPPED, so it stays put
+            self.get_logger().info(f'Stopping after path step {PATH_STOP_AFTER_STEP}/'
+                                   f'{len(PRESET_PATH)} (PATH_STOP_AFTER_STEP)')
             return
         if i != self.path_step:
             self.path_step = i
