@@ -38,8 +38,9 @@ SIDE_CAMERA_CLUES = True  # also read clue boards from the side cameras: the rig
 SHOW_SIDE_CAMERA = True   # show the side camera that's on in its own window
 # which camera reads each clue board (location number -> 'front' / 'right' / 'left').
 # A camera ignores boards assigned to another camera. Boards not listed here can be
-# read by any camera. (The left camera is only on in the grass section.)
-CLUE_CAMERAS = {1: 'front', 2: 'right', 3: 'front', 4: 'right', 5: 'left', 6: 'front'}
+# read by any camera. (The left camera is on from the grass section onwards.)
+CLUE_CAMERAS = {1: 'front', 2: 'right', 3: 'front', 4: 'right', 5: 'left', 6: 'front',
+                7: 'left', 8: 'front'}
 START_STATE = 'FOLLOWING'  # 'FOLLOWING' = full run from the normal start (with sim reset),
                        # 'GRASS' = teleport to GRASS_SPAWN and start in grass mode,
                        # 'PURPLE1' = teleport to PURPLE_1_SPAWN and start as if just stopped
