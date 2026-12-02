@@ -40,6 +40,13 @@ START_STATE = 'FOLLOWING'  # 'FOLLOWING' = full run from the normal start (with 
 GRASS_SPAWN = (-0.83, -0.47, 3.1416)  # x, y, yaw: just past the purple line, facing along the grass lane
 BRIDGE_SPAWN = None  # x, y, yaw: just before the bridge, facing onto it (measured from a real pose)
 RESET_ON_START = True  # teleport robot + NPCs back to spawn when the node starts
+RESET_TRUCK = False    # True: reset like pressing R in Gazebo (every moving model, truck included).
+                       # False: only the models in RESET_POSES go back; the truck keeps driving
+RESET_POSES = {        # model: (x, y, z, yaw), their spawn poses (launch file / world .sdf)
+    'my_robot': (-5.5, -2.5, 0.1, 1.57),
+    'pedestrian_npc': (-4.0, 0.0, 0.3, 0.0),
+    'baby_yoda_npc': (4.0, -0.5, 0.1, 0.0),
+}
 PRE_RESET_DELAY = 0.5  # s of sending stop before resetting, so it gets through
 START_DELAY = 2.0     # s to hold still (after the reset, if any) before driving
 LINEAR_SPEED = 0.75    # m/s
@@ -169,10 +176,13 @@ YODA_MAX_WAIT = 20.0         # s (sim), carry on anyway after this long
 # drives the recorded distances and angles, just more slowly. Falls back to the wall clock if
 # /clock isn't being published.
 
-# pedestrian crossing (frame differencing while stopped)
+# pedestrian crossing (frame differencing while stopped): wait until the pedestrian has been seen
+# moving and has then STOPPED (it pauses ~2 s at each end of its walk), so it's on the far side
+# rather than about to step out, then go
 SETTLE_TIME = 0.4     # s to ignore motion after stopping (robot still rocking)
-MIN_STILL_FRAMES = 0  # still frames needed before motion counts (camera is 15 fps)
-CROSS_DELAY = 0.75     # s to wait after motion is detected before going
+PED_STOPPED_FRAMES = 4  # frames without motion after it was seen moving = pedestrian has stopped
+PED_MAX_WAIT = 12.0   # s, go anyway after this long
+CROSS_DELAY = 0.2     # s to wait after the pedestrian has stopped before going
 CROSS_SPEED = 1.5     # m/s burst used to get across the crosswalk
 CROSS_BOOST_TIME = 2  # s to drive at CROSS_SPEED before back to LINEAR_SPEED
 
@@ -181,14 +191,16 @@ CROSS_BOOST_TIME = 2  # s to drive at CROSS_SPEED before back to LINEAR_SPEED
 # Only checked after ROUNDABOUT_AFTER_CLUE is submitted.
 STOP_AT_ROUNDABOUT = True
 ROUNDABOUT_AFTER_CLUE = 3
-ROUNDABOUT_WIDTH = 650
+ROUNDABOUT_WIDTH = 600
+ROUNDABOUT_ARM_AFTER_CLUE2 = 6.0  # s after clue 2 to start watching anyway, if clue 3 is late
+                                  # (clue 3 is often blocked by the truck; roundabout ~8.7 s after clue 2)
 ROUNDABOUT_FRAMES = 1    # consecutive wide frames needed (the wide moment is only ~2-4 frames)
-# at the roundabout stop: frame differencing (like the pedestrian) to see if the
-# truck is close. A moving blob at least TRUCK_CLOSE_AREA px = truck close.
-TRUCK_CLOSE_AREA = 1500  # px, moving blob size that counts as the truck being close
-TRUCK_CLEAR_TIME = 1.0   # s with no close truck needed before going, once it has been seen close
-                         # (if it's never seen close, go right after SETTLE_TIME)
-ROUNDABOUT_MAX_WAIT = 15.0  # s, go anyway after this long so it can't wait forever
+# at the roundabout stop: frame differencing (like the pedestrian) on the main camera, waiting
+# for the truck to be moving on the LEFT side of the image, then going (at ROUNDABOUT_SPEED).
+TRUCK_MIN_AREA = 300        # px, smallest moving blob that counts as the truck
+TRUCK_LEFT_FRAMES = 2       # consecutive frames with the truck on the left needed before going
+ROUNDABOUT_MAX_WAIT = 15.0  # s, go anyway after this long (about one lap of the truck)
+ROUNDABOUT_SPEED = LINEAR_SPEED + 0.05  # m/s (commanded) from leaving the stop to the first purple line
 ROUNDABOUT_STRAIGHT_FRAMES = 5  # frames of normal (centre) following after the truck check,
                                 # before the left bias starts
 KEEP_LEFT_TIME = 2.0     # s, the most it will keep left after leaving the stop
@@ -271,9 +283,9 @@ class DriverNode(Node):
         self.prev_time = None
 
         self.motion = MotionDetector()
-        self.truck_motion = MotionDetector(min_blob_area=TRUCK_CLOSE_AREA)
-        self.truck_clear_since = None  # when the truck was last seen close (None = not clear yet)
-        self.truck_seen = False  # truck seen close since stopping at the roundabout
+        self.truck_motion = MotionDetector(min_blob_area=TRUCK_MIN_AREA)
+        self.truck_left_frames = 0  # consecutive frames with the truck moving on the left
+        self.road_speed = LINEAR_SPEED  # road following speed (ROUNDABOUT_SPEED around the roundabout)
         self.crosswalk_done = False  # only stop at the crosswalk once
         self.stop_time = None
         self.still_frames = 0
@@ -305,7 +317,10 @@ class DriverNode(Node):
         self.straight_frames = 0
         self.keep_left_after = False  # after the roundabout turn: aim left of centre
         self.keep_left_until = None
-        self.roundabout_clue_seen = False  # ROUNDABOUT_AFTER_CLUE has been submitted
+        self.roundabout_clue_seen = False  # watching for the roundabout (clue 3, or time after clue 2)
+        self.clue2_time = None  # when clue 2 was submitted
+        self.width_peak = 0     # widest width band reading since the last width log
+        self.width_log_time = 0.0
 
         # startup: hold still -> reset (or teleport to the grass) -> hold still START_DELAY -> drive
         self.hold_timer = self.create_timer(0.05, self.hold_still)
@@ -333,10 +348,10 @@ class DriverNode(Node):
         self.cmd_vel_pub.publish(Twist())
         self.start_timer = self.create_timer(START_DELAY, self.start_run)
 
-    def teleport(self, pose, where):
-        """Teleport the robot to pose (x, y, yaw) with Gazebo's set_pose service."""
+    def teleport(self, pose, where, model='my_robot', z=0.05):
+        """Teleport a model (the robot by default) to pose (x, y, yaw) with Gazebo's set_pose service."""
         x, y, yaw = pose
-        req = (f'name: "my_robot", position: {{x: {x}, y: {y}, z: 0.05}}, '
+        req = (f'name: "{model}", position: {{x: {x}, y: {y}, z: {z}}}, '
                f'orientation: {{x: 0, y: 0, z: {math.sin(yaw / 2):.4f}, w: {math.cos(yaw / 2):.4f}}}')
         try:
             subprocess.run(['gz', 'service', '-s', '/world/fast_world/set_pose',
@@ -355,8 +370,14 @@ class DriverNode(Node):
         self.start_timer = self.create_timer(START_DELAY, self.start_run)
 
     def reset_sim(self):
-        """Same as pressing R in Gazebo: the competition's ResetSimPlugin
-        teleports every moving model back to its spawn point."""
+        """Put the robot and NPCs back at their spawn points. With RESET_TRUCK, same as pressing
+        R in Gazebo (the competition's ResetSimPlugin teleports every moving model back);
+        otherwise only the models in RESET_POSES are teleported, so the truck keeps driving."""
+        if not RESET_TRUCK:
+            for model, (x, y, z, yaw) in RESET_POSES.items():
+                self.teleport((x, y, yaw), f'{model} spawn', model=model, z=z)
+            self.get_logger().info('Simulation reset (truck left where it is)')
+            return
         try:
             subprocess.run(['gz', 'topic', '-t', '/keyboard/keypress',
                             '-m', 'gz.msgs.Int32', '-p', 'data: 114'],  # 114 = 'r'
@@ -398,6 +419,8 @@ class DriverNode(Node):
             if location == ROUNDABOUT_AFTER_CLUE and not self.roundabout_clue_seen:
                 self.roundabout_clue_seen = True
                 self.get_logger().info('Now watching for the roundabout')
+            if location == 2 and self.clue2_time is None:
+                self.clue2_time = self.now()
             if location == BRIDGE_AFTER_CLUE and not self.bridge_clue_seen:
                 self.bridge_clue_seen = True
                 self.get_logger().info('Now watching for the bridge (water)')
@@ -422,13 +445,14 @@ class DriverNode(Node):
         self.state = STOPPED_AT_CROSSWALK
         self.stop_time = self.now()
         self.still_frames = 0
+        self.ped_seen = False  # pedestrian seen moving since stopping
         self.motion.reset()
         self.get_logger().info('Reached crosswalk, stopping and watching for motion')
 
     def motion_detected(self):
         self.state = WAITING_TO_CROSS
         self.go_time = self.now() + CROSS_DELAY
-        self.get_logger().info(f'Pedestrian motion detected, going in {CROSS_DELAY:.1f}s')
+        self.get_logger().info(f'Pedestrian clear, going in {CROSS_DELAY:.1f}s')
 
     def cross(self):
         self.crosswalk_done = True
@@ -589,14 +613,22 @@ class DriverNode(Node):
         if self.now() - self.stop_time < SETTLE_TIME:
             return  # robot still settling; keep updating the previous frame
 
-        self.get_logger().info(f'largest blob: {blob_area}px  still frames: {self.still_frames}',
-                               throttle_duration_sec=0.5)
-        if not moving:
-            self.still_frames += 1
-        elif self.still_frames >= MIN_STILL_FRAMES:
-            self.motion_detected()
+        if moving:
+            if not self.ped_seen:
+                self.get_logger().info(f'Pedestrian moving ({blob_area}px), waiting for it to stop')
+            self.ped_seen = True
+            self.still_frames = 0
         else:
-            self.still_frames = 0  # moving without a still period first: wait it out
+            self.still_frames += 1
+        self.get_logger().info(f'largest blob: {blob_area}px  still frames: {self.still_frames}'
+                               f'{"" if self.ped_seen else " (pedestrian not seen moving yet)"}',
+                               throttle_duration_sec=0.5)
+        if self.ped_seen and self.still_frames >= PED_STOPPED_FRAMES:
+            self.get_logger().info('Pedestrian stopped (on the far side)')
+            self.motion_detected()
+        elif self.now() - self.stop_time >= PED_MAX_WAIT:
+            self.get_logger().warn(f'Waited {PED_MAX_WAIT:.0f}s at the crosswalk, going anyway')
+            self.motion_detected()
 
     def at_crosswalk(self, image):
         return self.reached_line(self.red_line, image)
@@ -605,6 +637,7 @@ class DriverNode(Node):
         if self.reached_line(self.purple_line, image):
             self.purple_reached = True
             self.cmd_vel_pub.publish(Twist())
+            self.road_speed = LINEAR_SPEED  # roundabout speed only lasts until here
             self.state = STOPPED_AT_PURPLE
             self.purple_stop_time = self.now()
             self.get_logger().info('Purple line reached, stopping')
@@ -1046,7 +1079,7 @@ class DriverNode(Node):
             self.yoda_gone_frames += 1
             if self.yoda_gone_frames == YODA_GONE_FRAMES:
                 self.yoda_gone_since = now
-                self.get_logger().info(f'Yoda off the screen, going in {YODA_AFTER_GONE:.0f}s')
+                self.get_logger().info(f'Yoda off the screen, going in {YODA_AFTER_GONE:g}s')
 
         if self.yoda_last_motion is not None:  # Yoda was seen: go once it's gone + YODA_AFTER_GONE
             self.get_logger().info(f'Yoda check: largest moving blob {area}px, '
@@ -1094,13 +1127,22 @@ class DriverNode(Node):
         return reached
 
     def roundabout_armed(self):
+        if (not self.roundabout_clue_seen and self.clue2_time is not None
+                and self.now() - self.clue2_time >= ROUNDABOUT_ARM_AFTER_CLUE2):
+            self.roundabout_clue_seen = True
+            self.get_logger().info(f'Now watching for the roundabout ({ROUNDABOUT_ARM_AFTER_CLUE2:g}s '
+                                   f'after clue 2, clue 3 not in yet)')
         return STOP_AT_ROUNDABOUT and self.roundabout_clue_seen and not self.roundabout_done
 
     def at_roundabout(self, image):
         width = lane_detector.min_road_width(image)
         self.wide_frames = self.wide_frames + 1 if width >= ROUNDABOUT_WIDTH else 0
-        self.get_logger().info(f'Width band {width}px  wide frames: {self.wide_frames}',
-                               throttle_duration_sec=0.5)
+        self.width_peak = max(self.width_peak, width)
+        if self.now() - self.width_log_time >= 0.5:  # log the widest reading of each half second
+            self.get_logger().info(f'Width band max {self.width_peak}px in the last 0.5s '
+                                   f'(roundabout at {ROUNDABOUT_WIDTH})')
+            self.width_peak = 0
+            self.width_log_time = self.now()
         return self.wide_frames >= ROUNDABOUT_FRAMES
 
     def stop_at_roundabout(self):
@@ -1109,8 +1151,7 @@ class DriverNode(Node):
         self.roundabout_done = True
         self.roundabout_stop_time = self.now()
         self.truck_motion.reset()
-        self.truck_clear_since = None
-        self.truck_seen = False
+        self.truck_left_frames = 0
         self.get_logger().info('Road widened: reached roundabout, stopping')
 
     def watch_for_truck(self, image):
@@ -1123,21 +1164,16 @@ class DriverNode(Node):
         if waited < SETTLE_TIME:
             return  # robot still settling; keep updating the previous frame
 
-        if moving:
-            self.truck_seen = True
-            self.truck_clear_since = None  # truck close: start the clear timer over
-        elif not self.truck_seen:
-            self.get_logger().info(f'No truck in sight (largest blob {blob_area}px), going')
-            self.leave_roundabout_stop()
-            return
-        elif self.truck_clear_since is None:
-            self.truck_clear_since = now
-        clear_for = 0.0 if self.truck_clear_since is None else now - self.truck_clear_since
-        self.get_logger().info(f'Truck check: largest blob {blob_area}px  clear for {clear_for:.1f}s',
-                               throttle_duration_sec=0.5)
+        side = None
+        if moving and self.truck_motion.last_blob_x is not None:
+            side = 'left' if self.truck_motion.last_blob_x < image.shape[1] // 2 else 'right'
+        self.truck_left_frames = self.truck_left_frames + 1 if side == 'left' else 0
+        self.get_logger().info(f'Truck check: largest blob {blob_area}px, truck '
+                               f'{"on the " + side if side else "not moving in view"}, '
+                               f'waiting for it on the left', throttle_duration_sec=0.5)
 
-        if clear_for >= TRUCK_CLEAR_TIME:
-            self.get_logger().info('Truck is far away, going')
+        if self.truck_left_frames >= TRUCK_LEFT_FRAMES:
+            self.get_logger().info('Truck on the left, going')
             self.leave_roundabout_stop()
         elif waited >= ROUNDABOUT_MAX_WAIT:
             self.get_logger().warn(f'Waited {ROUNDABOUT_MAX_WAIT:.0f}s at the roundabout, going anyway')
@@ -1152,8 +1188,9 @@ class DriverNode(Node):
             cv2.destroyWindow('motion')
         except cv2.error:
             pass
-        self.get_logger().info(f'Leaving roundabout stop: {ROUNDABOUT_STRAIGHT_FRAMES} frames '
-                               f'of normal following, then keeping left')
+        self.road_speed = ROUNDABOUT_SPEED
+        self.get_logger().info(f'Leaving roundabout stop at {ROUNDABOUT_SPEED:.2f} m/s: '
+                               f'{ROUNDABOUT_STRAIGHT_FRAMES} frames of normal following, then keeping left')
 
     def start_keep_left(self):
         self.state = KEEPING_LEFT
@@ -1181,7 +1218,7 @@ class DriverNode(Node):
         error = image.shape[1] // 2 - target
 
         move = Twist()
-        move.linear.x = CROSS_SPEED if self.now() < self.boost_until else LINEAR_SPEED
+        move.linear.x = CROSS_SPEED if self.now() < self.boost_until else self.road_speed
         move.angular.z = self.pid.update(error, dt)
         if keep_left:
             move.angular.z = max(-KEEP_LEFT_MAX_TURN, min(KEEP_LEFT_MAX_TURN, move.angular.z))

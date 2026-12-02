@@ -24,6 +24,7 @@ class MotionDetector:
     def reset(self):
         """Forget the previous frame (call when the camera starts a new still view)."""
         self.prev = None
+        self.last_blob_x = None  # centre column of the largest moving blob in the last update
 
     def update(self, image):
         """
@@ -56,6 +57,7 @@ class MotionDetector:
 
         largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
         x, y, w, h, area = (int(v) for v in stats[largest])
+        self.last_blob_x = x + w // 2
         moving = area >= self.min_blob_area
 
         colour = (0, 0, 255) if moving else (0, 255, 255)  # red = counts, yellow = too small
