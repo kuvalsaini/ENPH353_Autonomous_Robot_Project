@@ -37,6 +37,7 @@ setup(
             "grass_tuner = time_trials_pkg.grass_tuner:main",
             "lab_tuner = time_trials_pkg.grass_tuner:main_lab",
             "tunnel_tuner = time_trials_pkg.tunnel_tuner:main",
+            "path_recorder = time_trials_pkg.path_recorder:main",
         ],
     },
 )

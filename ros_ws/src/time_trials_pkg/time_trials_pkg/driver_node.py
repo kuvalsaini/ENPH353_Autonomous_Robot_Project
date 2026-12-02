@@ -2,12 +2,16 @@
 """Time trials driver: follows the road and starts the score tracker timer."""
 
 import math
+import os
 import subprocess
+import sys
 
 import cv2
 import numpy as np
 import rclpy
 from cv_bridge import CvBridge, CvBridgeError
+from gz.msgs10.int32_pb2 import Int32
+from gz.transport13 import Node as GzNode
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
 from rosgraph_msgs.msg import Clock
@@ -23,6 +27,8 @@ from time_trials_pkg.pid import PID
 TEAM = 'AlphaWlf'
 PASSWORD = 'multi21'
 START_TIMER_MSG = f'{TEAM},{PASSWORD},0,nothing'
+STOP_TIMER_MSG = f'{TEAM},{PASSWORD},-1,nothing'  # sent first each run: the score tracker ignores a
+                                                   # start while its timer runs (e.g. after a broken run)
 
 READ_CLUES = True      # read clue boards with the CNNs and submit them to the score tracker
 SIDE_CAMERA_CLUES = True  # also read clue boards from the side cameras: the right one on the
@@ -34,15 +40,36 @@ SHOW_SIDE_CAMERA = True   # show the side camera that's on in its own window
 CLUE_CAMERAS = {1: 'front', 2: 'right', 3: 'front', 4: 'right', 5: 'left', 6: 'front'}
 START_STATE = 'FOLLOWING'  # 'FOLLOWING' = full run from the normal start (with sim reset),
                        # 'GRASS' = teleport to GRASS_SPAWN and start in grass mode,
-                       # 'PURPLE2' = teleport to PURPLE_2_SPAWN and start as if just stopped
-                       # at the second purple line, already squared up (wait, preset path, ...).
+                       # 'PURPLE1' = teleport to PURPLE_1_SPAWN and start as if just stopped
+                       # at the first purple line (then into the grass section).
+                       # 'PURPLE2' = teleport to PURPLE_2_SPAWN (already squared up and crept up
+                       # at the second purple line) and go straight into the preset path.
+                       # 'PURPLE3' = teleport to PURPLE_3_SPAWN (where the preset path ends, at
+                       # the third purple line / tunnel entrance) and start tunnel following.
+                       # 'CHECKPOINT' = carry on from the last checkpoint reached (CHECKPOINT_FILE):
+                       # 1 -> PURPLE1, 2 -> PURPLE2, 3 -> PURPLE3, none -> FOLLOWING.
                        # 'BRIDGE' = teleport to BRIDGE_SPAWN, start in grass mode already
                        # watching for the bridge (no need to read clue 5 first).
                        # Override per run with: --ros-args -p start_state:=FOLLOWING
 GRASS_SPAWN = (-0.83, -0.47, 3.1416)  # x, y, yaw: just past the purple line, facing along the grass lane
 BRIDGE_SPAWN = None  # x, y, yaw: just before the bridge, facing onto it (measured from a real pose)
-PURPLE_2_SPAWN = (3.725, -0.598, -0.0022)  # x, y, yaw: "purple line 2" -- squared up at the second
-                                           # purple line (measured from a real pose); start_state PURPLE2
+PURPLE_1_SPAWN = (-0.475, 0.229, -1.5726)  # x, y, yaw: "purple line 1" -- stopped at the first
+                                           # purple line (measured from a real pose); start_state PURPLE1
+PURPLE_2_SPAWN = (3.722, -0.607, 0.0188)  # x, y, yaw: "purple line 2" -- squared up and crept up at
+                                          # the second purple line (measured from a real pose after
+                                          # STOP_AFTER_ALIGN); start_state PURPLE2
+# checkpoints, one per pink line: 1 = first purple line reached (after the roundabout, before the
+# grass); 2 = lined up at the second purple line (squared up + crept up, before the preset path);
+# 3 = tunnel actually seen in TUNNEL mode (brick on both sides). The last one reached is saved to
+# CHECKPOINT_FILE so start_state CHECKPOINT can carry on from it; a FOLLOWING start clears it.
+CHECKPOINT_FILE = os.path.expanduser('~/ENPH353_Autonomous_Robot_Project/checkpoint.txt')
+CHECKPOINT_STARTS = {1: 'PURPLE1', 2: 'PURPLE2', 3: 'PURPLE3'}
+RESPAWN_ON_R = True  # pressing R in Gazebo during a run restarts the driver from the last checkpoint
+                     # (position and state); the score timer keeps running. Gazebo's own reset plugin
+                     # still sends the robot to the start first; the restarted driver then teleports it.
+PURPLE_3_SPAWN = (4.060, 2.235, -3.0595)  # x, y, yaw: "purple line 3" -- where the preset path stops
+                                          # after step 13, at the tunnel entrance (measured from a real
+                                          # pose after PATH_STOP_AFTER_STEP = 13); start_state PURPLE3
 RESET_ON_START = True  # teleport robot + NPCs back to spawn when the node starts
 RESET_TRUCK = False    # True: reset like pressing R in Gazebo (every moving model, truck included).
                        # False: only the models in RESET_POSES go back; the truck keeps driving
@@ -69,7 +96,7 @@ PURPLE_STOP_HEIGHT = 57   # stop when the purple line is this many px above the 
 
 # off-road (grass): after stopping at the purple line, follow the two pale lines.
 # Detection settings live in grass_detector.py (tune with the grass_tuner script).
-ENTER_GRASS_AFTER_PURPLE = False  # TESTING: stay stopped at the first purple line (True = normal run)
+ENTER_GRASS_AFTER_PURPLE = True  # False = TESTING: stay stopped at the first purple line
 USE_GRASS_CAMERA = True    # in GRASS mode, use the 130 deg grass camera instead of the main one
 GRASS_CAMERA_TIMEOUT = 1.0  # s without grass camera frames before falling back to the main camera
 GRASS_CAMERA_STARTUP = 3.0  # s to wait for the first grass camera frame (bridge starting up)
@@ -159,6 +186,7 @@ PATH_LINES_FROM_STEP = 16  # 1-based step to start looking for the grass lines (
 PATH_LINES_FRAMES = 5     # consecutive frames with both grass lines before switching to GRASS
 PATH_RATE = 50            # Hz, how often the path player updates the command
 PATH_STOP_AFTER_STEP = None  # for testing: stop for good after this step (1-based); None = off
+                             # (13 = the last step a normal run plays before TUNNEL mode)
 PATH_TUNNEL_AFTER_STEP = 13  # after this step (1-based), stop the path and go straight into TUNNEL
                              # mode (the path ends at the tunnel entrance); None = off
 PATH_GRASS_AFTER_STEP = 14   # after this step (1-based), stop the path and go back to grass line
@@ -176,7 +204,7 @@ TUNNEL_FRAMES = 2          # consecutive front camera frames with brick on both 
 # only the edges of the arch left at the sides and the grass lines ahead (~52k px measured there)
 TUNNEL_EXIT_ARM_PX = 70000  # total brick px (both halves) to arm the exit (entrance: ~76-81k)
 TUNNEL_EXIT_PX = 30000      # total brick px below this = at the exit (exit frame: ~52k)
-TUNNEL_EXIT_FRAMES = 3      # consecutive frames below TUNNEL_EXIT_PX to end
+TUNNEL_EXIT_FRAMES = 5      # consecutive frames below TUNNEL_EXIT_PX to end
 TUNNEL_KP = 0.006          # rad/s per px between the wall midpoint and the image centre
 TUNNEL_SPEED = 0.5         # m/s in the tunnel
 TUNNEL_HALF_WIDTH = 170    # px, wall to centre when only one wall is seen (until a gap is measured)
@@ -184,8 +212,84 @@ TUNNEL_HALF_WIDTH = 170    # px, wall to centre when only one wall is seen (unti
 # _SPEED; 'CENTROID' = grass centroid on the front camera (like the bridge) with POST_TUNNEL_KP /
 # _SPEED / _BAND (grass colour in bridge_detector.py, band rows from the top of the image)
 POST_TUNNEL_MODE = 'LINES'
+STOP_AFTER_TUNNEL = True    # once out of the tunnel, stop for good as soon as the front camera sees
+                            # no tunnel brick at all (TUNNEL_GONE_PX) for TUNNEL_GONE_FRAMES frames
+TUNNEL_GONE_PX = 0          # total brick px at or below this = tunnel completely out of view
+TUNNEL_GONE_FRAMES = 2      # consecutive frames needed
+# then (instead of stopping there) drive MOUNTAIN_PATH to the top of the mountain and stop. Recorded
+# by hand with path_recorder from that spot (02:10 recording, teleop speed 0.8, after-tunnel line
+# following at POST_TUNNEL_LINE_SPEED 0.9): start pose (2.821, 2.309, 3.0758), end (1.347, 1.165).
+# Same format and timing (sim seconds) as PRESET_PATH. Every pause between movements set to 0.15 s;
+# everything else is as recorded. Odom distances in the comments read 2.5x long.
+MOUNTAIN_PATH_AFTER_TUNNEL = True   # False: stop at the tunnel exit and hand over (drive by hand)
+MOUNTAIN_START_DELAY = 0.5  # s (sim) stopped before the mountain path (the recording started from rest)
+MOUNTAIN_PATH = [  # (linear m/s, angular rad/s, seconds)
+    (0.797, 0.0, 0.98),  # 1  odom: +0.77 m, +0 deg
+    (0.0, 0.0, 0.15),    # 2  odom: +0.02 m, +0 deg  (pause, recorded 0.39s)
+    (0.0, 1.0, 0.25),    # 3  odom: +0.00 m, +13 deg
+    (0.0, 0.0, 0.15),    # 4  odom: +0.00 m, +1 deg  (pause, recorded 0.32s)
+    (0.797, 0.0, 2.91),  # 5  odom: +2.31 m, -0 deg
+    (0.0, 0.0, 0.15),    # 6  odom: +0.01 m, +0 deg  (pause, recorded 0.22s)
+    (0.0, -1.0, 0.22),   # 7  odom: +0.00 m, -11 deg
+    (0.0, 0.0, 0.15),    # 8  odom: +0.00 m, -1 deg  (pause, recorded 0.41s)
+    (0.797, 0.0, 2.24),  # 9  odom: +1.78 m, +0 deg
+    (0.0, 0.0, 0.15),    # 10 odom: +0.00 m, -0 deg  (pause, recorded 0.48s)
+    (0.0, 1.0, 0.64),    # 11 odom: +0.00 m, +35 deg
+    (0.0, 0.0, 0.15),    # 12 odom: +0.00 m, +1 deg  (pause, recorded 7.30s)
+    (0.797, 0.0, 1.75),  # 13 odom: +1.38 m, +0 deg
+    (0.0, 0.0, 0.15),    # 14 odom: +0.02 m, +0 deg  (pause, recorded 0.35s)
+    (0.0, 1.0, 0.84),    # 15 odom: +0.00 m, +48 deg
+    (0.0, 0.0, 0.15),    # 16 odom: +0.00 m, +1 deg  (pause, recorded 8.42s)
+    (0.797, 0.0, 2.00),  # 17 odom: +1.59 m, +0 deg
+    (0.0, 0.0, 0.15),    # 18 odom: +0.01 m, -0 deg  (pause, recorded 0.24s)
+    (0.0, 1.0, 0.19),    # 19 odom: +0.00 m, +10 deg
+    (0.0, 0.0, 0.15),    # 20 odom: +0.00 m, +1 deg  (pause, recorded 0.28s)
+    (0.797, 0.0, 1.74),  # 21 odom: +1.37 m, -0 deg
+    (0.0, 0.0, 0.15),    # 22 odom: +0.01 m, +0 deg  (pause, recorded 0.22s)
+    (0.0, -1.0, 0.13),   # 23 odom: +0.00 m, -7 deg
+    (0.0, 0.0, 0.15),    # 24 odom: +0.00 m, -0 deg  (pause, recorded 0.57s)
+    (0.797, 0.0, 0.69),  # 25 odom: +0.55 m, +0 deg
+    (0.0, 0.0, 0.15),    # 26 odom: +0.01 m, -0 deg  (pause, recorded 0.27s)
+    (0.0, 1.0, 0.14),    # 27 odom: +0.00 m, +7 deg
+    (0.0, 0.0, 0.15),    # 28 odom: +0.00 m, +1 deg  (pause, recorded 0.27s)
+    (0.797, 0.0, 2.07),  # 29 odom: +1.64 m, -0 deg
+    (0.0, 0.0, 0.15),    # 30 odom: +0.02 m, -0 deg  (pause, recorded 10.75s)
+    (0.797, 0.0, 0.46),  # 31 odom: +0.35 m, -0 deg
+    (0.0, 0.0, 0.15),    # 32 odom: +0.01 m, -0 deg  (pause, recorded 0.27s)
+    (0.0, 1.0, 1.00),    # 33 odom: +0.00 m, +57 deg
+    (0.0, 0.0, 0.15),    # 34 odom: +0.00 m, +1 deg  (pause, recorded 0.26s)
+    (0.797, 0.0, 1.31),  # 35 odom: +1.03 m, +0 deg
+    (0.0, 0.0, 0.15),    # 36 odom: +0.01 m, +0 deg  (pause, recorded 0.29s)
+    (0.0, 1.0, 0.36),    # 37 odom: +0.00 m, +20 deg
+    (0.0, 0.0, 0.15),    # 38 odom: +0.00 m, +0 deg  (pause, recorded 4.95s)
+    (0.0, 1.0, 0.20),    # 39 odom: +0.00 m, +10 deg
+    (0.0, 0.0, 0.15),    # 40 odom: +0.00 m, +1 deg  (pause, recorded 0.42s)
+    (0.797, 0.0, 3.89),  # 41 odom: +3.09 m, -0 deg
+    (0.0, 0.0, 0.15),    # 42 odom: +0.00 m, -0 deg  (pause, recorded 7.55s)
+    (0.0, 1.0, 0.66),    # 43 odom: +0.00 m, +37 deg
+    (0.0, 0.0, 0.15),    # 44 odom: +0.00 m, +1 deg  (pause, recorded 0.35s)
+    (0.797, 0.0, 1.03),  # 45 odom: +0.81 m, -0 deg
+    (0.0, 0.0, 0.15),    # 46 odom: +0.01 m, +0 deg  (pause, recorded 0.28s)
+    (0.0, 1.0, 0.77),    # 47 odom: +0.00 m, +43 deg
+    (0.0, 0.0, 0.15),    # 48 odom: +0.00 m, +1 deg  (pause, recorded 0.35s)
+    (0.797, 0.0, 1.92),  # 49 odom: +1.52 m, +0 deg
+    (0.0, 0.0, 0.15),    # 50 odom: +0.01 m, -0 deg  (pause, recorded 5.77s)
+    (0.0, 1.0, 0.20),    # 51 odom: +0.00 m, +10 deg
+    (0.0, 0.0, 0.15),    # 52 odom: +0.00 m, +1 deg  (pause, recorded 0.36s)
+    (0.797, 0.0, 2.33),  # 53 odom: +1.85 m, -0 deg
+    (0.0, 0.0, 0.15),    # 54 odom: +0.01 m, -0 deg  (pause, recorded 0.48s)
+    (0.0, 1.0, 0.78),    # 55 odom: +0.00 m, +44 deg
+    (0.0, 0.0, 0.15),    # 56 odom: +0.00 m, +1 deg  (pause, recorded 0.30s)
+    (0.797, 0.0, 1.06),  # 57 odom: +0.84 m, +0 deg
+    (0.0, 0.0, 0.15),    # 58 odom: +0.01 m, -0 deg  (pause, recorded 0.27s)
+    (0.0, 1.0, 0.90),    # 59 odom: +0.00 m, +50 deg
+    (0.0, 0.0, 0.15),    # 60 odom: +0.00 m, +1 deg  (pause, recorded 0.31s)
+    (0.797, 0.0, 2.30),  # 61 odom: +1.83 m, -0 deg
+    (0.0, 0.0, 0.15),    # 62 odom: +0.01 m, +0 deg  (pause, recorded 0.30s)
+    (0.0, 1.0, 6.21),    # 63 odom: +0.00 m, -5 deg
+]
 POST_TUNNEL_LINE_KP = 0.0075   # grass line following after the tunnel
-POST_TUNNEL_LINE_SPEED = 0.5   # m/s
+POST_TUNNEL_LINE_SPEED = 0.9   # m/s (1.2 x 0.75)
 POST_TUNNEL_HALF_LANE = 120    # after the tunnel the robot follows the LEFT line only: target = left
                                # line + this many px (the right line is ignored)
 # after the tunnel only: shadow thresholds. Each grass camera frame, the median brightness (V) of the
@@ -273,8 +377,12 @@ GRASS = 'GRASS'                                # off-road: follow the two pale l
 STOPPED_AT_PURPLE_2 = 'STOPPED_AT_PURPLE_2'    # end of the grass lines: squaring up, then waiting
 OFFROAD = 'OFFROAD'                            # after the second purple line: playing PRESET_PATH
 PATH_STOPPED = 'PATH_STOPPED'                  # stopped partway through the path (PATH_STOP_AFTER_STEP)
+MOUNTAIN = 'MOUNTAIN'                          # after the tunnel: playing MOUNTAIN_PATH
+DONE = 'DONE'                                  # stopped for good after the tunnel (STOP_AFTER_TUNNEL)
 BRIDGE_START = 'BRIDGE'                        # start_state only: start just before the bridge
+PURPLE_1_START = 'PURPLE1'                     # start_state only: start at the first purple line
 PURPLE_2_START = 'PURPLE2'                     # start_state only: start at the second purple line
+PURPLE_3_START = 'PURPLE3'                     # start_state only: start at the third purple line (tunnel)
 BRIDGE = 'BRIDGE'                              # on the bridge: follow the grass centroid
 TUNNEL = 'TUNNEL'                              # in the tunnel: follow the midpoint between the walls
 POST_TUNNEL = 'POST_TUNNEL'                    # after the tunnel: follow the grass centroid
@@ -303,6 +411,24 @@ class DriverNode(Node):
 
         # ROS parameters, e.g. ros2 run ... --ros-args -p start_state:=GRASS -p grass_kp:=0.005
         self.start_state = self.declare_parameter('start_state', START_STATE).value.upper()
+        self.checkpoint = 0  # last checkpoint reached this run (see CHECKPOINT_FILE)
+        self.resume = self.declare_parameter('resume', False).value  # restarted by R: keep the timer
+        self.respawn_requested = False
+        if RESPAWN_ON_R:  # R in Gazebo (same topic the reset plugin and NPC nodes listen to)
+            self.gz_node = GzNode()
+            self.gz_node.subscribe(Int32, '/keyboard/keypress', self.on_keypress)
+            self.create_timer(0.1, self.check_respawn)
+        if self.start_state == 'CHECKPOINT':
+            saved = self.read_checkpoint()
+            self.start_state = CHECKPOINT_STARTS.get(saved, FOLLOWING)
+            self.get_logger().info(f'Last checkpoint: {saved or "none"}, starting from '
+                                   f'{self.start_state}')
+        # starting at a checkpoint counts as having reached it, except 3, which still needs the
+        # tunnel to be seen; a FOLLOWING start saves 0 (fresh run: forget the old checkpoint)
+        start_checkpoint = {v: k for k, v in CHECKPOINT_STARTS.items()}.get(self.start_state, 0)
+        self.checkpoint = 2 if start_checkpoint == 3 else start_checkpoint
+        if self.start_state in (FOLLOWING, *CHECKPOINT_STARTS.values()):
+            self.save_checkpoint(self.checkpoint)
         self.grass_speed = self.declare_parameter('grass_speed', GRASS_SPEED).value
         self.grass_pid = PID(kp=self.declare_parameter('grass_kp', GRASS_KP).value, ki=0.0,
                              kd=self.declare_parameter('grass_kd', GRASS_KD).value,
@@ -324,6 +450,8 @@ class DriverNode(Node):
         self.tunnel_done = False      # only do TUNNEL mode once
         self.tunnel_exit_frames = 0
         self.tunnel_exit_armed = False  # total brick has been above TUNNEL_EXIT_ARM_PX
+        self.tunnel_exited = False      # left TUNNEL mode at the exit (STOP_AFTER_TUNNEL watches from here)
+        self.tunnel_gone_frames = 0     # consecutive frames with no tunnel brick at all
         self.tunnel_half = TUNNEL_HALF_WIDTH
         self.tunnel_pid = PID(kp=TUNNEL_KP, ki=0.0, kd=0.0, output_limit=1.4)
         self.post_tunnel_pid = PID(kp=POST_TUNNEL_KP, ki=0.0, kd=0.0, output_limit=1.4)
@@ -398,7 +526,7 @@ class DriverNode(Node):
         if self.start_state == BRIDGE_START and BRIDGE_SPAWN is None:
             self.get_logger().error('start_state BRIDGE needs BRIDGE_SPAWN set; using GRASS')
             self.start_state = GRASS
-        if self.start_state in (GRASS, BRIDGE_START, PURPLE_2_START):
+        if self.start_state in (GRASS, BRIDGE_START, PURPLE_1_START, PURPLE_2_START, PURPLE_3_START):
             self.reset_timer = self.create_timer(PRE_RESET_DELAY, self.teleport_then_wait)
         elif RESET_ON_START:
             self.reset_timer = self.create_timer(PRE_RESET_DELAY, self.reset_then_wait)
@@ -413,8 +541,12 @@ class DriverNode(Node):
         self.cmd_vel_pub.publish(Twist())
         if self.start_state == BRIDGE_START:
             self.teleport(BRIDGE_SPAWN, 'the bridge')
+        elif self.start_state == PURPLE_1_START:
+            self.teleport(PURPLE_1_SPAWN, 'the first purple line')
         elif self.start_state == PURPLE_2_START:
             self.teleport(PURPLE_2_SPAWN, 'the second purple line')
+        elif self.start_state == PURPLE_3_START:
+            self.teleport(PURPLE_3_SPAWN, 'the third purple line')
         else:
             self.teleport(GRASS_SPAWN, 'the grass section')
         self.cmd_vel_pub.publish(Twist())
@@ -500,7 +632,11 @@ class DriverNode(Node):
     def start_run(self):
         self.start_timer.cancel()
         self.hold_timer.cancel()
-        self.score_pub.publish(String(data=START_TIMER_MSG))
+        if self.resume:
+            self.get_logger().info('Respawned at a checkpoint: score timer left running')
+        else:
+            self.score_pub.publish(String(data=STOP_TIMER_MSG))   # so the start below always restarts it
+            self.score_pub.publish(String(data=START_TIMER_MSG))
         if self.start_state == GRASS:
             self.get_logger().info('Timer started, starting in GRASS mode')
             self.enter_grass()
@@ -508,13 +644,28 @@ class DriverNode(Node):
             self.get_logger().info('Timer started, starting in GRASS mode at the bridge')
             self.bridge_clue_seen = True  # clue 5 is behind us: watch for the water right away
             self.enter_grass()
+        elif self.start_state == PURPLE_1_START:
+            self.get_logger().info('Timer started, starting at the first purple line')
+            self.crosswalk_done = self.roundabout_done = self.purple_reached = True  # road part done
+            self.state = STOPPED_AT_PURPLE  # same as stopping there: grass mode after the delay
+            self.purple_stop_time = self.now()
+            self.start_grass_camera()
         elif self.start_state == PURPLE_2_START:
-            self.get_logger().info('Timer started, starting at the second purple line')
+            # PURPLE_2_SPAWN is already squared up and at the stop distance: no squaring up,
+            # creeping or wait, straight into the preset path (it ignores STOP_AFTER_ALIGN)
+            self.get_logger().info('Timer started at the second purple line, starting the preset path')
             self.use_side_camera('left')  # as if we'd come through the grass section
-            self.stop_at_purple_2()       # creeps up, waits PURPLE_2_WAIT, then the preset path
-            self.aligned = True           # PURPLE_2_SPAWN is already squared up: skip that,
-            self.approach_start = self.now()  # but still creep up to the stop distance
-            self.approach_lost = 0
+            self.purple_2_done = True     # don't stop at the second purple line again
+            self.subscribe_grass_camera()  # the path's grass line check uses it
+            self.start_offroad()
+        elif self.start_state == PURPLE_3_START:
+            # as if the preset path had just finished step 13 (PATH_TUNNEL_AFTER_STEP)
+            self.get_logger().info('Timer started at the third purple line, starting tunnel following')
+            self.use_side_camera('left')
+            self.purple_2_done = True      # past the second purple line: don't stop there
+            self.subscribe_grass_camera()  # after-tunnel grass following uses it
+            self.in_mountain = True
+            self.enter_tunnel()
         else:
             self.get_logger().info('Timer started, following line')
             self.state = FOLLOWING
@@ -603,6 +754,13 @@ class DriverNode(Node):
         if self.clues is not None and self.state != WAITING:
             self.read_clues(image)
 
+        if self.state == DONE:
+            return  # stopped once already; send nothing more, so teleop can drive (camera keeps showing)
+        if self.state == MOUNTAIN:
+            return  # mountain_tick (a timer) drives
+        if STOP_AFTER_TUNNEL and self.tunnel_exited and self.tunnel_gone(image):
+            return
+
         if self.state == FOLLOWING:
             if (STOP_AT_CROSSWALK and not self.crosswalk_done
                     and self.at_crosswalk(image)):
@@ -653,6 +811,7 @@ class DriverNode(Node):
             if not self.approached:
                 self.approach_step(image)  # then creep up to the stop distance
                 return
+            self.reach_checkpoint(2)  # lined up at the second purple line
             self.cmd_vel_pub.publish(Twist())
             if STOP_AFTER_ALIGN:
                 self.get_logger().info('Squared up at the second purple line, staying stopped '
@@ -732,6 +891,7 @@ class DriverNode(Node):
             self.state = STOPPED_AT_PURPLE
             self.purple_stop_time = self.now()
             self.get_logger().info('Purple line reached, stopping')
+            self.reach_checkpoint(1)
             self.start_grass_camera()  # bridge starts up while we're stopped
 
     # ---------- off-road (grass) ----------
@@ -769,11 +929,118 @@ class DriverNode(Node):
         if image is not None:
             self.tunnel_step(image)
 
+    def tunnel_gone(self, image):
+        """After the tunnel exit: stop for good once no tunnel brick is in view at all.
+        Returns True if it just stopped."""
+        det = tunnel_detector.detect(image)
+        total = det['left_px'] + det['right_px']
+        self.tunnel_gone_frames = self.tunnel_gone_frames + 1 if total <= TUNNEL_GONE_PX else 0
+        if self.tunnel_gone_frames < TUNNEL_GONE_FRAMES:
+            self.get_logger().info(f'After the tunnel: {total} brick px in view', throttle_duration_sec=0.5)
+            return False
+        self.tunnel_exited = False  # don't check again
+        self.cmd_vel_pub.publish(Twist())
+        if MOUNTAIN_PATH_AFTER_TUNNEL:
+            self.get_logger().info('No tunnel in view any more: driving the mountain path')
+            self.start_mountain_path()
+        else:
+            self.state = DONE
+            self.get_logger().info('No tunnel in view any more: stopped. Driver sends nothing from here, '
+                                   'so you can take over with teleop (front camera still showing)')
+        return True
+
+    def start_mountain_path(self):
+        self.state = MOUNTAIN
+        self.mountain_start = self.sim_now() + MOUNTAIN_START_DELAY
+        self.mountain_step = -1
+        total = sum(secs for _, _, secs in MOUNTAIN_PATH)
+        self.get_logger().info(f'Playing the mountain path ({len(MOUNTAIN_PATH)} steps, {total:.1f}s)')
+        self.mountain_timer = self.create_timer(1 / PATH_RATE, self.mountain_tick)
+        self.mountain_tick()
+
+    def mountain_tick(self):
+        """Timer while MOUNTAIN: send the MOUNTAIN_PATH command for the (sim) time since it started."""
+        if self.state != MOUNTAIN:
+            return
+        t = self.sim_now() - self.mountain_start
+        if t < 0:  # MOUNTAIN_START_DELAY: come to rest first
+            self.cmd_vel_pub.publish(Twist())
+            return
+        step_end = 0.0
+        for i, (lin, ang, secs) in enumerate(MOUNTAIN_PATH):
+            step_end += secs
+            if t < step_end:
+                break
+        else:
+            self.destroy_timer(self.mountain_timer)
+            self.state = DONE
+            self.cmd_vel_pub.publish(Twist())
+            self.get_logger().info('Mountain path done: at the top, stopping for good')
+            return
+        if i != self.mountain_step:
+            self.mountain_step = i
+            self.get_logger().info(f'Mountain step {i + 1}/{len(MOUNTAIN_PATH)}: linear {lin:+.2f}  '
+                                   f'angular {ang:+.2f}  for {secs:.2f}s')
+        move = Twist()
+        move.linear.x = lin
+        move.angular.z = ang
+        self.cmd_vel_pub.publish(move)
+
+    # ---------- checkpoints ----------
+    def reach_checkpoint(self, number):
+        """Note a checkpoint (once, only moving forward) and save it for start_state CHECKPOINT."""
+        if number <= self.checkpoint:
+            return
+        self.checkpoint = number
+        self.save_checkpoint(number)
+        self.get_logger().info(f'=== Checkpoint {number} reached ===')
+
+    def on_keypress(self, msg):
+        """Gazebo key press (runs on a gz transport thread: just set a flag)."""
+        if msg.data in (82, 114):  # 'R' / 'r'
+            self.respawn_requested = True
+
+    def check_respawn(self):
+        """Timer: on R during a run, restart this node from the last checkpoint. A restart (rather
+        than resetting dozens of flags, timers and detectors in place) resets all the state."""
+        if not self.respawn_requested:
+            return
+        self.respawn_requested = False
+        if self.state == WAITING:
+            return  # still starting up (or our own reset): ignore
+        saved = self.read_checkpoint()
+        self.get_logger().info(f'R pressed: respawning at checkpoint {saved or "none (the start)"}')
+        self.cmd_vel_pub.publish(Twist())
+        grass_camera.stop_bridge(self.grass_bridge)
+        self.grass_bridge = None
+        cv2.destroyAllWindows()
+        args = [sys.executable] + sys.argv + ['--ros-args', '-p', 'start_state:=CHECKPOINT',
+                                              '-p', 'resume:=true']
+        self.destroy_node()
+        rclpy.try_shutdown()
+        os.execv(sys.executable, args)  # same process (ros2 launch keeps tracking it), fresh state
+
+    def save_checkpoint(self, number):
+        try:
+            with open(CHECKPOINT_FILE, 'w') as f:
+                f.write(f'{number}\n')
+        except OSError as e:
+            self.get_logger().warn(f'Could not save checkpoint {number}: {e}')
+
+    def read_checkpoint(self):
+        try:
+            with open(CHECKPOINT_FILE) as f:
+                return int(f.read().strip() or 0)
+        except (OSError, ValueError):
+            return 0
+
     def tunnel_step(self, image):
         """TUNNEL mode (front camera): steer to the midpoint between the brick walls; back to
         GRASS at the exit: total brick px below TUNNEL_EXIT_PX for TUNNEL_EXIT_FRAMES frames,
         once it has been above TUNNEL_EXIT_ARM_PX (so not while still approaching)."""
         det = tunnel_detector.detect(image)
+        if det['in_tunnel']:
+            self.reach_checkpoint(3)  # tunnel actually in view (brick on both sides)
         total = det['left_px'] + det['right_px']
         if total >= TUNNEL_EXIT_ARM_PX and not self.tunnel_exit_armed:
             self.tunnel_exit_armed = True
@@ -781,6 +1048,7 @@ class DriverNode(Node):
         at_exit = self.tunnel_exit_armed and total < TUNNEL_EXIT_PX
         self.tunnel_exit_frames = self.tunnel_exit_frames + 1 if at_exit else 0
         if self.tunnel_exit_frames >= TUNNEL_EXIT_FRAMES:
+            self.tunnel_exited = True
             self.get_logger().info(f'Out of the tunnel ({total} brick px: L {det["left_px"]} R '
                                    f'{det["right_px"]}), {POST_TUNNEL_MODE.lower()} following')
             try:
@@ -1249,6 +1517,14 @@ class DriverNode(Node):
                 and i >= YODA_CHECK_AFTER_STEP):  # the check step is finished: stop and look
             self.start_yoda_check()
             return
+        if PATH_STOP_AFTER_STEP is not None and i >= PATH_STOP_AFTER_STEP:  # testing stop: before the hand-overs
+            self.cmd_vel_pub.publish(Twist())
+            self.destroy_timer(self.path_timer)
+            self.path_timer = None
+            self.state = PATH_STOPPED  # no state code drives in PATH_STOPPED, so it stays put
+            self.get_logger().info(f'Stopping after path step {PATH_STOP_AFTER_STEP}/'
+                                   f'{len(PRESET_PATH)} (PATH_STOP_AFTER_STEP)')
+            return
         if PATH_TUNNEL_AFTER_STEP is not None and i >= PATH_TUNNEL_AFTER_STEP:
             self.get_logger().info(f'Path step {PATH_TUNNEL_AFTER_STEP}/{len(PRESET_PATH)} done, '
                                    f'at the tunnel: starting tunnel following')
@@ -1269,14 +1545,6 @@ class DriverNode(Node):
             self.cmd_vel_pub.publish(Twist())  # stop: don't coast on step 14's forward command
             self.leave_offroad()
             self.grass_find_until = self.now() + MOUNTAIN_GRASS_FIND_TIME  # stand still until lines
-            return
-        if PATH_STOP_AFTER_STEP is not None and i >= PATH_STOP_AFTER_STEP:
-            self.cmd_vel_pub.publish(Twist())
-            self.destroy_timer(self.path_timer)
-            self.path_timer = None
-            self.state = PATH_STOPPED  # no state code drives in PATH_STOPPED, so it stays put
-            self.get_logger().info(f'Stopping after path step {PATH_STOP_AFTER_STEP}/'
-                                   f'{len(PRESET_PATH)} (PATH_STOP_AFTER_STEP)')
             return
         if i != self.path_step:
             self.path_step = i
@@ -1498,7 +1766,10 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
     finally:
-        node.cmd_vel_pub.publish(Twist())
+        try:
+            node.cmd_vel_pub.publish(Twist())
+        except Exception:  # ROS already shut down (Ctrl+C under ros2 launch): can't publish any more
+            pass
         grass_camera.stop_bridge(node.grass_bridge)
         cv2.destroyAllWindows()
         node.destroy_node()
