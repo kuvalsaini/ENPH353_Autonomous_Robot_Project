@@ -5,6 +5,7 @@ import math
 import os
 import subprocess
 import sys
+import time
 
 import cv2
 import numpy as np
@@ -14,6 +15,7 @@ from gz.msgs10.int32_pb2 import Int32
 from gz.transport13 import Node as GzNode
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
+from rclpy.signals import SignalHandlerOptions
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
@@ -26,9 +28,9 @@ from time_trials_pkg.pid import PID
 
 TEAM = 'AlphaWlf'
 PASSWORD = 'multi21'
-START_TIMER_MSG = f'{TEAM},{PASSWORD},0,nothing'
-STOP_TIMER_MSG = f'{TEAM},{PASSWORD},-1,nothing'  # sent first each run: the score tracker ignores a
-                                                   # start while its timer runs (e.g. after a broken run)
+START_TIMER_MSG = f'{TEAM},{PASSWORD},0,NA'   # the first message of a run (starts the timer)
+STOP_TIMER_MSG = f'{TEAM},{PASSWORD},-1,NA'   # the last one: sent when the run ends (DONE) or on
+                                              # Ctrl+C, so the next run's start isn't ignored
 
 READ_CLUES = True      # read clue boards with the CNNs and submit them to the score tracker
 SIDE_CAMERA_CLUES = True  # also read clue boards from the side cameras: the right one on the
@@ -413,6 +415,7 @@ class DriverNode(Node):
         self.start_state = self.declare_parameter('start_state', START_STATE).value.upper()
         self.checkpoint = 0  # last checkpoint reached this run (see CHECKPOINT_FILE)
         self.resume = self.declare_parameter('resume', False).value  # restarted by R: keep the timer
+        self.timer_running = False  # we started the score timer and haven't stopped it yet
         self.respawn_requested = False
         if RESPAWN_ON_R:  # R in Gazebo (same topic the reset plugin and NPC nodes listen to)
             self.gz_node = GzNode()
@@ -635,8 +638,8 @@ class DriverNode(Node):
         if self.resume:
             self.get_logger().info('Respawned at a checkpoint: score timer left running')
         else:
-            self.score_pub.publish(String(data=STOP_TIMER_MSG))   # so the start below always restarts it
             self.score_pub.publish(String(data=START_TIMER_MSG))
+        self.timer_running = True
         if self.start_state == GRASS:
             self.get_logger().info('Timer started, starting in GRASS mode')
             self.enter_grass()
@@ -947,7 +950,15 @@ class DriverNode(Node):
             self.state = DONE
             self.get_logger().info('No tunnel in view any more: stopped. Driver sends nothing from here, '
                                    'so you can take over with teleop (front camera still showing)')
+            self.stop_score_timer()
         return True
+
+    def stop_score_timer(self):
+        """End of the run: send the stop message (once)."""
+        if self.timer_running:
+            self.score_pub.publish(String(data=STOP_TIMER_MSG))
+            self.timer_running = False
+            self.get_logger().info('Score timer stopped')
 
     def start_mountain_path(self):
         self.state = MOUNTAIN
@@ -976,6 +987,7 @@ class DriverNode(Node):
             self.state = DONE
             self.cmd_vel_pub.publish(Twist())
             self.get_logger().info('Mountain path done: at the top, stopping for good')
+            self.stop_score_timer()
             return
         if i != self.mountain_step:
             self.mountain_step = i
@@ -1759,7 +1771,9 @@ class DriverNode(Node):
 
 
 def main(args=None):
-    rclpy.init(args=args)
+    # handle Ctrl+C ourselves (like the NPC nodes) so ROS is still up in the cleanup below and the
+    # stop / stop-timer messages can still be sent
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     node = DriverNode()
     try:
         rclpy.spin(node)
@@ -1768,7 +1782,10 @@ def main(args=None):
     finally:
         try:
             node.cmd_vel_pub.publish(Twist())
-        except Exception:  # ROS already shut down (Ctrl+C under ros2 launch): can't publish any more
+            if node.timer_running:
+                node.stop_score_timer()  # run interrupted: stop the timer so the next start counts
+                time.sleep(0.3)  # let the messages go out before the node is destroyed
+        except Exception:  # ROS already shut down: can't publish any more
             pass
         grass_camera.stop_bridge(node.grass_bridge)
         cv2.destroyAllWindows()
