@@ -8,6 +8,7 @@ tuning to check the values hold up on curves and in shadows.
 
 Keys (with the tuner window focused):
     p    print the current values, ready to paste into lane_detector.py
+         (or bridge_detector.py with preset:=centroid)
          (set LowerH > UpperH to wrap hue around 179 -> 0, for red)
     s    save the current raw frame to save_dir (default nn_training/images)
     Esc  quit
@@ -23,7 +24,7 @@ from cv_bridge import CvBridge, CvBridgeError
 from rclpy.node import Node
 from sensor_msgs.msg import Image
 
-from time_trials_pkg import lane_detector
+from time_trials_pkg import bridge_detector, lane_detector
 from time_trials_pkg.driver_node import KEEP_LEFT_AFTER_FRACTION, KEEP_LEFT_OFFSET
 
 WINDOW = 'HSV Tuner'
@@ -44,19 +45,59 @@ SLIDERS = [
 ]
 
 
+# preset:=centroid starts the H/S/V sliders at the grass centroid colour (bridge_detector.py: the
+# bridge and the after-tunnel centroid), instead of the road colour (lane_detector.py)
+CENTROID_PRESET = {
+    'LowerH': bridge_detector.GRASS_H_MIN, 'UpperH': bridge_detector.GRASS_H_MAX,
+    'LowerS': bridge_detector.GRASS_S_MIN, 'UpperS': bridge_detector.GRASS_S_MAX,
+    'LowerV': bridge_detector.GRASS_V_MIN, 'UpperV': bridge_detector.GRASS_V_MAX,
+}
+
+
 class HSVTuner(Node):
+    def draw_centroid(self, view, mask, key, v):
+        """preset:=centroid view: the grass centroid the driver steers to, in the after-tunnel
+        CENTROID-mode band (POST_TUNNEL_BAND, yellow) and the bridge band (cyan), instead of the
+        road overlays."""
+        from time_trials_pkg.driver_node import POST_TUNNEL_BAND as BAND
+        h, w = mask.shape
+        texts = [
+            _centroid_overlay(view, mask, w, BAND[0], BAND[1], 'after tunnel', (0, 255, 255)),
+            _centroid_overlay(view, mask, w, bridge_detector.BAND_TOP, bridge_detector.BAND_BOTTOM,
+                              'bridge', (255, 255, 0)),
+            f'image centre {w // 2}']
+        for x_off in (0, w):
+            cv2.line(view, (x_off + w // 2, 0), (x_off + w // 2, h - 1), (255, 255, 255), 1)
+        for i, text in enumerate(texts):
+            cv2.putText(view, text, (10, 25 + 25 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+        cv2.imshow(WINDOW, view)
+        if key == ord('p'):
+            print(f"\n# bridge_detector.py (grass centroid)\n"
+                  f"GRASS_H_MIN, GRASS_H_MAX = {v['LowerH']}, {v['UpperH']}\n"
+                  f"GRASS_S_MIN, GRASS_S_MAX = {v['LowerS']}, {v['UpperS']}\n"
+                  f"GRASS_V_MIN, GRASS_V_MAX = {v['LowerV']}, {v['UpperV']}\n", flush=True)
+        elif key == ord('s'):
+            os.makedirs(self.save_dir, exist_ok=True)
+            path = os.path.join(self.save_dir, f'frame_{time.strftime("%Y%m%d_%H%M%S")}.png')
+            cv2.imwrite(path, self.frame)
+            self.get_logger().info(f'Saved {path}')
+
     def __init__(self):
         super().__init__('hsv_tuner')
         self.save_dir = os.path.expanduser(
             self.declare_parameter('save_dir', DEFAULT_SAVE_DIR).value)
+        self.preset = self.declare_parameter('preset', 'road').value.lower()
 
         self.bridge = CvBridge()
         self.frame = None
         self.create_subscription(Image, '/camera/image_raw', self.image_callback, 1)
 
         cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
+        start = CENTROID_PRESET if self.preset == 'centroid' else {}
         for name, maximum, initial in SLIDERS:
-            cv2.createTrackbar(name, WINDOW, initial, maximum, lambda _: None)
+            cv2.createTrackbar(name, WINDOW, start.get(name, initial), maximum, lambda _: None)
+        if self.preset == 'centroid':
+            self.get_logger().info('Sliders start at the grass centroid colour (bridge_detector.py)')
 
         # GUI runs on a timer so it never blocks the camera callback
         self.create_timer(1 / 30, self.update_gui)
@@ -97,6 +138,9 @@ class HSVTuner(Node):
         # show what passes the mask in colour, next to the full frame
         kept = cv2.bitwise_and(image, image, mask=mask)
         view = np.hstack([image, kept])
+        if self.preset == 'centroid':
+            self.draw_centroid(view, mask, key, v)
+            return
 
         # run the same band scan the driver uses
         h, w = image.shape[:2]
@@ -151,7 +195,12 @@ class HSVTuner(Node):
                     (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
         cv2.imshow(WINDOW, view)
 
-        if key == ord('p'):
+        if key == ord('p') and self.preset == 'centroid':
+            print(f"\n# bridge_detector.py (grass centroid)\n"
+                  f"GRASS_H_MIN, GRASS_H_MAX = {v['LowerH']}, {v['UpperH']}\n"
+                  f"GRASS_S_MIN, GRASS_S_MAX = {v['LowerS']}, {v['UpperS']}\n"
+                  f"GRASS_V_MIN, GRASS_V_MAX = {v['LowerV']}, {v['UpperV']}\n", flush=True)
+        elif key == ord('p'):
             print(f"\nPIXEL_ROW = {v['Row']}\n"
                   f"BAND_HEIGHT = {max(1, v['Band'])}\n"
                   f"WIDTH_ROW = {v['WidthRow']}\n"
@@ -163,6 +212,21 @@ class HSVTuner(Node):
             path = os.path.join(self.save_dir, f'frame_{time.strftime("%Y%m%d_%H%M%S")}_{int(time.time() * 1000) % 1000:03d}.png')
             cv2.imwrite(path, self.frame)
             self.get_logger().info(f'Saved {path}')
+
+
+def _centroid_overlay(view, mask, w, top, bottom, label, colour):
+    """Grass centroid in rows top..bottom (as bridge_detector does), drawn on both halves."""
+    m = mask
+    if bridge_detector.OPEN_KERNEL > 1:  # same clean-up as bridge_detector
+        k = bridge_detector.OPEN_KERNEL
+        m = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((k, k), np.uint8))
+    xs = np.nonzero(m[top:bottom])[1]
+    cx = int(xs.mean()) if len(xs) >= bridge_detector.MIN_GRASS_PX else None
+    for x_off in (0, w):
+        cv2.rectangle(view, (x_off, top), (x_off + w - 1, bottom), colour, 2)
+        if cx is not None:
+            cv2.line(view, (x_off + cx, top - 15), (x_off + cx, bottom + 15), colour, 4)
+    return f'{label} {top}-{bottom}: {cx if cx is not None else "none"}'
 
 
 def main(args=None):

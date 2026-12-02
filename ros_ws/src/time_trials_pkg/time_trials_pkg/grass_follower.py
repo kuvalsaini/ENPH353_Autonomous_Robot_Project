@@ -5,6 +5,7 @@ target column, depending on the mode:
     CENTER      midpoint of the two lines (one line: offset by half a lane)
     LEFT_LINE   anchor to the left line + half a lane (for left branches)
     RIGHT_LINE  anchor to the right line - half a lane (for right branches)
+    LEFT_ONLY   only the left line + half a lane; the right line is ignored (no line -> no target)
 
 Turns (CENTER mode): when the lane turns, the line on the inside of the turn
 leaves the image through the side (right line out the right edge on a right
@@ -17,6 +18,7 @@ position -/+ half a lane) until it comes back, or for EXIT_HOLD_FRAMES frames.
 CENTER = 'CENTER'
 LEFT_LINE = 'LEFT_LINE'
 RIGHT_LINE = 'RIGHT_LINE'
+LEFT_ONLY = 'LEFT_ONLY'
 
 
 EDGE_MARGIN = 100       # px: a line lost this close to its image edge "left through the side"
@@ -109,7 +111,9 @@ class GrassFollower:
             self.left_exit = max(0, self.left_exit - 1)
             self.right_exit = max(0, self.right_exit - 1)
             return target, width
-        if self.mode == LEFT_LINE:
+        if self.mode == LEFT_ONLY:
+            target = L + self.half_lane_px if L is not None else None
+        elif self.mode == LEFT_LINE:
             target = L + self.half_lane_px if L is not None else (
                 R - self.half_lane_px if R is not None else None)
         elif self.mode == RIGHT_LINE:

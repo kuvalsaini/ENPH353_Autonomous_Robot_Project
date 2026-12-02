@@ -15,7 +15,7 @@ from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
 from time_trials_pkg import (grass_camera, grass_detector, grass_follower, lane_detector,
-                             bridge_detector, line_detector)
+                             bridge_detector, line_detector, tunnel_detector)
 from time_trials_pkg.clue_tracker import ClueTracker
 from time_trials_pkg.motion_detector import MotionDetector
 from time_trials_pkg.pid import PID
@@ -34,11 +34,15 @@ SHOW_SIDE_CAMERA = True   # show the side camera that's on in its own window
 CLUE_CAMERAS = {1: 'front', 2: 'right', 3: 'front', 4: 'right', 5: 'left', 6: 'front'}
 START_STATE = 'FOLLOWING'  # 'FOLLOWING' = full run from the normal start (with sim reset),
                        # 'GRASS' = teleport to GRASS_SPAWN and start in grass mode,
+                       # 'PURPLE2' = teleport to PURPLE_2_SPAWN and start as if just stopped
+                       # at the second purple line, already squared up (wait, preset path, ...).
                        # 'BRIDGE' = teleport to BRIDGE_SPAWN, start in grass mode already
                        # watching for the bridge (no need to read clue 5 first).
                        # Override per run with: --ros-args -p start_state:=FOLLOWING
 GRASS_SPAWN = (-0.83, -0.47, 3.1416)  # x, y, yaw: just past the purple line, facing along the grass lane
 BRIDGE_SPAWN = None  # x, y, yaw: just before the bridge, facing onto it (measured from a real pose)
+PURPLE_2_SPAWN = (3.725, -0.598, -0.0022)  # x, y, yaw: "purple line 2" -- squared up at the second
+                                           # purple line (measured from a real pose); start_state PURPLE2
 RESET_ON_START = True  # teleport robot + NPCs back to spawn when the node starts
 RESET_TRUCK = False    # True: reset like pressing R in Gazebo (every moving model, truck included).
                        # False: only the models in RESET_POSES go back; the truck keeps driving
@@ -65,7 +69,7 @@ PURPLE_STOP_HEIGHT = 57   # stop when the purple line is this many px above the 
 
 # off-road (grass): after stopping at the purple line, follow the two pale lines.
 # Detection settings live in grass_detector.py (tune with the grass_tuner script).
-ENTER_GRASS_AFTER_PURPLE = True
+ENTER_GRASS_AFTER_PURPLE = False  # TESTING: stay stopped at the first purple line (True = normal run)
 USE_GRASS_CAMERA = True    # in GRASS mode, use the 130 deg grass camera instead of the main one
 GRASS_CAMERA_TIMEOUT = 1.0  # s without grass camera frames before falling back to the main camera
 GRASS_CAMERA_STARTUP = 3.0  # s to wait for the first grass camera frame (bridge starting up)
@@ -107,6 +111,8 @@ PURPLE_2_AFTER_BRIDGE_ROW_FRACTION = 0.02  # after the bridge, until the stop: a
 PURPLE_2_ARM_FRAMES = 15  # frames in GRASS with no purple in view before watching for the
                           # second line (so the first one, still in view at the start, is ignored)
 PURPLE_2_WAIT = 2.0       # s stopped (after squaring up) before the path
+STOP_AFTER_ALIGN = False  # for testing: after squaring up at the second purple line, stay stopped
+                          # (don't play the preset path). False = normal run
 # squaring up: turn on the spot until the line looks level in the main camera, i.e. the robot is
 # square across it, so the preset path always starts the same way. Spins clockwise to find it.
 ALIGN_TOLERANCE = 1.0     # deg, line this close to level counts as square
@@ -142,8 +148,8 @@ PRESET_PATH = [  # (linear m/s, angular rad/s, seconds)
     (0.5, 0.0, 1.97),   # 9  odom: +0.98 m, +1 deg
     (0.0, 1.0, 1.46),   # 10 odom: +0.00 m, +83 deg
     (0.0, 0.0, 0.90),   # 11 odom: +0.00 m, +0 deg
-    (0.0, 1.0, 0.22),   # 12 odom: +0.00 m, +12 deg
-    (0.0, 0.0, 0.42),   # 13 odom: +0.00 m, +0 deg
+    (0.0, 1.0, 0.157),  # 12 odom: +0.00 m, +9 deg (was 0.22 s, +12 deg)
+    (0.5, 0.0, 0.2),    # 13 creep forward a tiny bit: 0.1 m odom, ~4 cm actual (was a 0.42 s pause)
     (0.5, 0.0, 1.16),   # 14 odom: +0.57 m, -0 deg
     (0.0, -1.0, 0.19),  # 15 odom: +0.01 m, -10 deg   <- last turn
     (0.0, 0.0, 0.32),   # 16 odom: +0.00 m, -1 deg
@@ -153,10 +159,55 @@ PATH_LINES_FROM_STEP = 16  # 1-based step to start looking for the grass lines (
 PATH_LINES_FRAMES = 5     # consecutive frames with both grass lines before switching to GRASS
 PATH_RATE = 50            # Hz, how often the path player updates the command
 PATH_STOP_AFTER_STEP = None  # for testing: stop for good after this step (1-based); None = off
+PATH_TUNNEL_AFTER_STEP = 13  # after this step (1-based), stop the path and go straight into TUNNEL
+                             # mode (the path ends at the tunnel entrance); None = off
 PATH_GRASS_AFTER_STEP = 14   # after this step (1-based), stop the path and go back to grass line
                              # following with the MOUNTAIN_GRASS settings; None = play the rest
 MOUNTAIN_GRASS_KP = 0.0075   # grass line following after the preset path (instead of grass_kp)
 MOUNTAIN_GRASS_SPEED = 0.65  # m/s, grass line following after the preset path
+# tunnel (mountain grass, after the preset path): the grass lines aren't visible inside it, so
+# once the front camera sees brick on both sides, switch to TUNNEL mode: steer to the midpoint
+# between the two brick walls. Back to grass line following once the brick is gone.
+# Detection / wall-edge settings in tunnel_detector.py
+FOLLOW_TUNNEL = True
+TUNNEL_FRAMES = 2          # consecutive front camera frames with brick on both sides to start
+# exit: once the robot has been at/in the tunnel (total brick px above TUNNEL_EXIT_ARM_PX), leave
+# when the total drops below TUNNEL_EXIT_PX -- about what the front camera sees at the exit, with
+# only the edges of the arch left at the sides and the grass lines ahead (~52k px measured there)
+TUNNEL_EXIT_ARM_PX = 70000  # total brick px (both halves) to arm the exit (entrance: ~76-81k)
+TUNNEL_EXIT_PX = 30000      # total brick px below this = at the exit (exit frame: ~52k)
+TUNNEL_EXIT_FRAMES = 3      # consecutive frames below TUNNEL_EXIT_PX to end
+TUNNEL_KP = 0.006          # rad/s per px between the wall midpoint and the image centre
+TUNNEL_SPEED = 0.5         # m/s in the tunnel
+TUNNEL_HALF_WIDTH = 170    # px, wall to centre when only one wall is seen (until a gap is measured)
+# after the tunnel: 'LINES' = two-line grass following (grass camera) with POST_TUNNEL_LINE_KP /
+# _SPEED; 'CENTROID' = grass centroid on the front camera (like the bridge) with POST_TUNNEL_KP /
+# _SPEED / _BAND (grass colour in bridge_detector.py, band rows from the top of the image)
+POST_TUNNEL_MODE = 'LINES'
+POST_TUNNEL_LINE_KP = 0.0075   # grass line following after the tunnel
+POST_TUNNEL_LINE_SPEED = 0.5   # m/s
+POST_TUNNEL_HALF_LANE = 120    # after the tunnel the robot follows the LEFT line only: target = left
+                               # line + this many px (the right line is ignored)
+# after the tunnel only: shadow thresholds. Each grass camera frame, the median brightness (V) of the
+# detection band's coloured pixels (the grey background, S = 0, is skipped) is measured; below
+# POST_TUNNEL_SHADOW_ENTER_V for POST_TUNNEL_SHADOW_FRAMES frames -> shadow mode (lower line V_MIN,
+# smaller blob filter) for POST_TUNNEL_SHADOW_HOLD frames, then back to normal. (Measured band
+# median V: sunny ~148, shadow ~106.)
+POST_TUNNEL_SHADOW = True
+POST_TUNNEL_SHADOW_ENTER_V = 112   # well below sunny grass (a dark sunny patch read 119)
+POST_TUNNEL_SHADOW_FRAMES = 5      # consecutive frames below ENTER_V before switching to shadow mode
+POST_TUNNEL_SHADOW_HOLD = 20       # shadow mode lasts this many grass camera frames, then back to normal
+POST_TUNNEL_SHADOW_V_MIN = 112   # line V_MIN in shadow (normal: grass_detector.V_MIN = 140). At 120
+                                 # the right line's blob was only ~1900-2300 px, so it flickered
+                                 # around the blob size filter; at 112 it's ~2300-2800 px
+POST_TUNNEL_SHADOW_MIN_AREA = 1000  # blob size filter in shadow (normal: MIN_CONTOUR_AREA = 1500)
+POST_TUNNEL_SHADOW_GRASS_ROW = 161  # detection band centre in shadow mode, rows from the bottom of the grass
+                                    # camera image (normal: grass_detector.GRASS_ROW = 121, i.e. 40 px higher)
+POST_TUNNEL_STRAIGHT_FRAMES = 3  # after the tunnel only: no line for this many grass camera frames ->
+                                 # drive straight (POST_TUNNEL_LINE_SPEED, no turning) until one shows
+POST_TUNNEL_KP = 0.006     # CENTROID mode: rad/s per px between the grass centroid and the image centre
+POST_TUNNEL_SPEED = 0.5    # CENTROID mode: m/s
+POST_TUNNEL_BAND = (240, 300)  # CENTROID mode: rows (top, bottom) used for the centroid
 MOUNTAIN_GRASS_FIND_TIME = 2.0  # s to stand still looking for the lines after the path (instead of
                                 # creeping forward); then the normal lost/search behaviour
 # Yoda on the off-road path: once step YODA_CHECK_AFTER_STEP (the right turn) is done, the robot
@@ -223,7 +274,10 @@ STOPPED_AT_PURPLE_2 = 'STOPPED_AT_PURPLE_2'    # end of the grass lines: squarin
 OFFROAD = 'OFFROAD'                            # after the second purple line: playing PRESET_PATH
 PATH_STOPPED = 'PATH_STOPPED'                  # stopped partway through the path (PATH_STOP_AFTER_STEP)
 BRIDGE_START = 'BRIDGE'                        # start_state only: start just before the bridge
+PURPLE_2_START = 'PURPLE2'                     # start_state only: start at the second purple line
 BRIDGE = 'BRIDGE'                              # on the bridge: follow the grass centroid
+TUNNEL = 'TUNNEL'                              # in the tunnel: follow the midpoint between the walls
+POST_TUNNEL = 'POST_TUNNEL'                    # after the tunnel: follow the grass centroid
 LEAVING_STOP = 'LEAVING_STOP'                  # truck clear: a few frames of normal following
 KEEPING_LEFT = 'KEEPING_LEFT'                  # then the left turn
 
@@ -259,6 +313,22 @@ class DriverNode(Node):
         self.grass_last_turn = 0.0
         self.grass_lost_since = None
         self.grass_find_until = None  # stand still looking for the lines until this time (after the path)
+        self.grass_overrides = {}     # grass_detector settings for this stretch (e.g. after the tunnel)
+        self.post_tunnel_lines = False  # line following after the tunnel (lost lines -> straight)
+        self.no_line_frames = 0         # consecutive grass frames without any line
+        self.in_shadow = False          # after the tunnel: using the shadow thresholds
+        self.shadow_switch_frames = 0   # consecutive dark frames (to enter shadow mode)
+        self.shadow_frames_left = 0     # frames of shadow mode still to go
+        self.in_mountain = False      # past the preset path (only then watch for the tunnel)
+        self.tunnel_frames = 0        # consecutive frames with brick on both sides
+        self.tunnel_done = False      # only do TUNNEL mode once
+        self.tunnel_exit_frames = 0
+        self.tunnel_exit_armed = False  # total brick has been above TUNNEL_EXIT_ARM_PX
+        self.tunnel_half = TUNNEL_HALF_WIDTH
+        self.tunnel_pid = PID(kp=TUNNEL_KP, ki=0.0, kd=0.0, output_limit=1.4)
+        self.post_tunnel_pid = PID(kp=POST_TUNNEL_KP, ki=0.0, kd=0.0, output_limit=1.4)
+        self.post_tunnel_prev_time = None
+        self.tunnel_prev_time = None
         self.purple_stop_time = None
         # grass camera: its bridge is only started at the purple line (start_grass_camera), and
         # Gazebo only renders it once we subscribe in enter_grass, so it's off until grass mode
@@ -328,7 +398,7 @@ class DriverNode(Node):
         if self.start_state == BRIDGE_START and BRIDGE_SPAWN is None:
             self.get_logger().error('start_state BRIDGE needs BRIDGE_SPAWN set; using GRASS')
             self.start_state = GRASS
-        if self.start_state in (GRASS, BRIDGE_START):
+        if self.start_state in (GRASS, BRIDGE_START, PURPLE_2_START):
             self.reset_timer = self.create_timer(PRE_RESET_DELAY, self.teleport_then_wait)
         elif RESET_ON_START:
             self.reset_timer = self.create_timer(PRE_RESET_DELAY, self.reset_then_wait)
@@ -343,6 +413,8 @@ class DriverNode(Node):
         self.cmd_vel_pub.publish(Twist())
         if self.start_state == BRIDGE_START:
             self.teleport(BRIDGE_SPAWN, 'the bridge')
+        elif self.start_state == PURPLE_2_START:
+            self.teleport(PURPLE_2_SPAWN, 'the second purple line')
         else:
             self.teleport(GRASS_SPAWN, 'the grass section')
         self.cmd_vel_pub.publish(Twist())
@@ -436,6 +508,13 @@ class DriverNode(Node):
             self.get_logger().info('Timer started, starting in GRASS mode at the bridge')
             self.bridge_clue_seen = True  # clue 5 is behind us: watch for the water right away
             self.enter_grass()
+        elif self.start_state == PURPLE_2_START:
+            self.get_logger().info('Timer started, starting at the second purple line')
+            self.use_side_camera('left')  # as if we'd come through the grass section
+            self.stop_at_purple_2()       # creeps up, waits PURPLE_2_WAIT, then the preset path
+            self.aligned = True           # PURPLE_2_SPAWN is already squared up: skip that,
+            self.approach_start = self.now()  # but still creep up to the stop distance
+            self.approach_lost = 0
         else:
             self.get_logger().info('Timer started, following line')
             self.state = FOLLOWING
@@ -546,7 +625,10 @@ class DriverNode(Node):
                 self.enter_grass()
 
         elif self.state == GRASS:
-            if (FOLLOW_BRIDGE and self.bridge_clue_seen and not self.bridge_done
+            if (FOLLOW_TUNNEL and self.in_mountain and not self.tunnel_done
+                    and self.at_tunnel(image)):
+                self.enter_tunnel(image)
+            elif (FOLLOW_BRIDGE and self.bridge_clue_seen and not self.bridge_done
                     and self.at_bridge(image)):
                 self.enter_bridge(image)
             elif (STOP_AT_PURPLE_2 and not self.purple_2_done
@@ -558,6 +640,12 @@ class DriverNode(Node):
         elif self.state == BRIDGE:
             self.bridge_step(image)
 
+        elif self.state == TUNNEL:
+            self.tunnel_step(image)
+
+        elif self.state == POST_TUNNEL:
+            self.post_tunnel_step(image)
+
         elif self.state == STOPPED_AT_PURPLE_2:
             if not self.aligned:
                 self.align_step(image)  # square up to the line first
@@ -566,7 +654,10 @@ class DriverNode(Node):
                 self.approach_step(image)  # then creep up to the stop distance
                 return
             self.cmd_vel_pub.publish(Twist())
-            if self.now() - self.stop_time >= PURPLE_2_WAIT:
+            if STOP_AFTER_ALIGN:
+                self.get_logger().info('Squared up at the second purple line, staying stopped '
+                                       '(STOP_AFTER_ALIGN)', throttle_duration_sec=5.0)
+            elif self.now() - self.stop_time >= PURPLE_2_WAIT:
                 self.start_offroad()
 
         elif self.state == OFFROAD:
@@ -653,6 +744,152 @@ class DriverNode(Node):
             self.get_logger().info(f'water px left {left} right {right}',
                                    throttle_duration_sec=1.0)
         return self.water_frames >= BRIDGE_FRAMES
+
+    # ---------- tunnel ----------
+
+    def at_tunnel(self, image):
+        """True once the front camera has seen brick on both sides for TUNNEL_FRAMES frames."""
+        mask = tunnel_detector.brick_mask(image)
+        left, right = tunnel_detector.brick_sides(mask)
+        both = left >= tunnel_detector.MIN_SIDE_PX and right >= tunnel_detector.MIN_SIDE_PX
+        self.tunnel_frames = self.tunnel_frames + 1 if both else 0
+        if left or right:
+            self.get_logger().info(f'brick px left {left} right {right}', throttle_duration_sec=1.0)
+        return self.tunnel_frames >= TUNNEL_FRAMES
+
+    def enter_tunnel(self, image=None):
+        """@param image front camera frame to steer on right away (None: the next frame does)"""
+        self.state = TUNNEL  # grass_step only runs in GRASS, so the grass camera stops steering
+        self.tunnel_done = True
+        self.tunnel_exit_frames = 0
+        self.tunnel_exit_armed = False
+        self.tunnel_pid.reset()
+        self.tunnel_prev_time = None
+        self.get_logger().info('Tunnel reached: following the walls')
+        if image is not None:
+            self.tunnel_step(image)
+
+    def tunnel_step(self, image):
+        """TUNNEL mode (front camera): steer to the midpoint between the brick walls; back to
+        GRASS at the exit: total brick px below TUNNEL_EXIT_PX for TUNNEL_EXIT_FRAMES frames,
+        once it has been above TUNNEL_EXIT_ARM_PX (so not while still approaching)."""
+        det = tunnel_detector.detect(image)
+        total = det['left_px'] + det['right_px']
+        if total >= TUNNEL_EXIT_ARM_PX and not self.tunnel_exit_armed:
+            self.tunnel_exit_armed = True
+            self.get_logger().info(f'In the tunnel ({total} brick px), watching for the exit')
+        at_exit = self.tunnel_exit_armed and total < TUNNEL_EXIT_PX
+        self.tunnel_exit_frames = self.tunnel_exit_frames + 1 if at_exit else 0
+        if self.tunnel_exit_frames >= TUNNEL_EXIT_FRAMES:
+            self.get_logger().info(f'Out of the tunnel ({total} brick px: L {det["left_px"]} R '
+                                   f'{det["right_px"]}), {POST_TUNNEL_MODE.lower()} following')
+            try:
+                cv2.destroyWindow('tunnel')
+            except cv2.error:
+                pass
+            if POST_TUNNEL_MODE == 'LINES':  # two-line grass following on the grass camera
+                self.grass_pid.kp = POST_TUNNEL_LINE_KP
+                self.grass_speed = POST_TUNNEL_LINE_SPEED
+                self.grass_overrides = {}  # same line thresholds as the rest of the grass following
+                self.post_tunnel_lines = True
+                self.no_line_frames = 0
+                self.in_shadow = False
+                self.shadow_switch_frames = 0
+                self.shadow_frames_left = 0
+                # left line only: left line + POST_TUNNEL_HALF_LANE
+                self.grass = grass_follower.GrassFollower(POST_TUNNEL_HALF_LANE, GRASS_EMA_ALPHA,
+                                                          grass_follower.LEFT_ONLY)
+                self.grass_last_turn = 0.0
+                self.enter_grass()
+                return
+            self.state = POST_TUNNEL  # front camera; the grass camera only steers in GRASS
+            self.post_tunnel_pid.reset()
+            self.post_tunnel_prev_time = None
+            self.post_tunnel_step(image)
+            return
+
+        left, right = det['left'], det['right']
+        if left is not None and right is not None:
+            target = (left + right) / 2
+            self.tunnel_half = (right - left) / 2
+        elif left is not None:
+            target = left + self.tunnel_half
+        elif right is not None:
+            target = right - self.tunnel_half
+        else:
+            target = None
+        cv2.imshow('tunnel', cv2.resize(tunnel_detector.draw_debug(image, det, target), None,
+                                        fx=0.6, fy=0.6))
+        now = self.now()
+        dt = 0.0 if self.tunnel_prev_time is None else now - self.tunnel_prev_time
+        self.tunnel_prev_time = now
+        move = Twist()
+        move.linear.x = TUNNEL_SPEED
+        if target is not None:
+            error = image.shape[1] // 2 - target  # + = opening left of centre = turn left
+            move.angular.z = self.tunnel_pid.update(error, dt)
+        else:  # no walls found: go straight, slowly
+            move.linear.x *= GRASS_LOST_SPEED_FACTOR
+            self.tunnel_pid.reset()
+            self.tunnel_prev_time = None
+        self.get_logger().info(f'Tunnel: walls {left} {right} target '
+                               f'{target if target is None else round(target)} '
+                               f'(brick L {det["left_px"]} R {det["right_px"]}, total {total}'
+                               f'{"" if self.tunnel_exit_armed else ", exit not armed yet"})',
+                               throttle_duration_sec=0.5)
+        self.cmd_vel_pub.publish(move)
+
+    def check_shadow(self, image):
+        """After the tunnel: shadow mode starts when the median V of the detection band's coloured
+        pixels is below POST_TUNNEL_SHADOW_ENTER_V for POST_TUNNEL_SHADOW_FRAMES frames, and lasts
+        POST_TUNNEL_SHADOW_HOLD frames, then back to normal. @return True if in shadow mode"""
+        if self.in_shadow:
+            self.shadow_frames_left -= 1
+            if self.shadow_frames_left > 0:
+                return True
+            self.in_shadow = False
+            self.shadow_switch_frames = 0
+            self.get_logger().info(f'Shadow mode done ({POST_TUNNEL_SHADOW_HOLD} frames): normal line '
+                                   f'V_MIN {grass_detector.V_MIN}')
+            return False
+        c = grass_detector.settings(**self.grass_overrides)
+        top, bottom = grass_detector.band_limits(image.shape[0], c['GRASS_ROW'], c['GRASS_BAND_HEIGHT'])
+        hsv = cv2.cvtColor(image[top:bottom], cv2.COLOR_BGR2HSV)
+        v = hsv[..., 2][hsv[..., 1] >= 25]  # measure the grass only: skip the grey background (S = 0)
+        if v.size == 0:
+            return False
+        median_v = float(np.median(v))
+        self.shadow_switch_frames = self.shadow_switch_frames + 1 if median_v < POST_TUNNEL_SHADOW_ENTER_V else 0
+        if self.shadow_switch_frames >= POST_TUNNEL_SHADOW_FRAMES:
+            self.in_shadow = True
+            self.shadow_frames_left = POST_TUNNEL_SHADOW_HOLD
+            self.get_logger().info(f'Shadow (band V {median_v:.0f} for {POST_TUNNEL_SHADOW_FRAMES} '
+                                   f'frames): line V_MIN {POST_TUNNEL_SHADOW_V_MIN} for '
+                                   f'{POST_TUNNEL_SHADOW_HOLD} frames')
+        return self.in_shadow
+
+    def post_tunnel_step(self, image):
+        """POST_TUNNEL mode (front camera): steer to the centroid of the grass in POST_TUNNEL_BAND."""
+        top, bottom = POST_TUNNEL_BAND
+        cx, px, mask = bridge_detector.grass_centroid(image, top, bottom)
+        cv2.imshow('post-tunnel', cv2.resize(bridge_detector.draw_debug(image, cx, mask, top, bottom),
+                                             None, fx=0.6, fy=0.6))
+        now = self.now()
+        dt = 0.0 if self.post_tunnel_prev_time is None else now - self.post_tunnel_prev_time
+        self.post_tunnel_prev_time = now
+        move = Twist()
+        move.linear.x = POST_TUNNEL_SPEED
+        if cx is not None:
+            error = image.shape[1] // 2 - cx  # + = grass left of centre = turn left
+            move.angular.z = self.post_tunnel_pid.update(error, dt)
+        else:  # no grass in the band: go straight, slowly
+            move.linear.x *= GRASS_LOST_SPEED_FACTOR
+            self.post_tunnel_pid.reset()
+            self.post_tunnel_prev_time = None
+        self.get_logger().info(f'After the tunnel: grass centroid '
+                               f'{cx if cx is None else round(cx)} ({px} grass px)',
+                               throttle_duration_sec=0.5)
+        self.cmd_vel_pub.publish(move)
 
     def enter_bridge(self, image):
         self.state = BRIDGE  # grass_step only runs in GRASS, so the grass camera stops steering
@@ -762,18 +999,26 @@ class DriverNode(Node):
         return stale
 
     def grass_step(self, image):
-        det = self.grass_detector.detect(image)
+        overrides = self.grass_overrides
+        if self.post_tunnel_lines and POST_TUNNEL_SHADOW and self.check_shadow(image):
+            overrides = dict(overrides, v_min=POST_TUNNEL_SHADOW_V_MIN,
+                             min_contour_area=POST_TUNNEL_SHADOW_MIN_AREA,
+                             grass_row=POST_TUNNEL_SHADOW_GRASS_ROW)
+        det = self.grass_detector.detect(image, **overrides)
         target, width = self.grass.update(det['left'], det['right'])
         if self.grass.turning:
             self.get_logger().info(f'Grass turn {self.grass.turning}: {self.grass.turning} line left '
                                    f'the image, steering off where it left', throttle_duration_sec=0.5)
-        cv2.imshow('grass', cv2.resize(grass_detector.draw_debug(image, det, target), None,
+        shown = dict(det, right=None) if self.grass.mode == grass_follower.LEFT_ONLY else det  # only what steers
+        cv2.imshow('grass', cv2.resize(grass_detector.draw_debug(image, shown, target), None,
                                        fx=0.6, fy=0.6))
 
         now = self.now()
         dt = 0.0 if self.grass_prev_time is None else now - self.grass_prev_time
         self.grass_prev_time = now
         move = Twist()
+
+        self.no_line_frames = 0 if target is not None else self.no_line_frames + 1
 
         if target is not None:
             self.grass_lost_since = None
@@ -787,6 +1032,13 @@ class DriverNode(Node):
                 self.get_logger().info(f'Grass lane width {width:.0f}px '
                                        f'(GRASS_HALF_LANE_PX = {GRASS_HALF_LANE_PX})',
                                        throttle_duration_sec=1.0)
+        elif self.post_tunnel_lines and self.no_line_frames >= POST_TUNNEL_STRAIGHT_FRAMES:
+            # after the tunnel: lines lost -> just keep driving straight until they come back
+            move.linear.x = self.grass_speed
+            self.get_logger().info(f'No lines for {self.no_line_frames} frames: driving straight',
+                                   throttle_duration_sec=0.5)
+            self.grass_pid.reset()
+            self.grass_prev_time = None
         elif self.grass_find_until is not None and now < self.grass_find_until:
             # just came off the preset path: stand still until the lines are found
             self.get_logger().info('Looking for the grass lines (standing still)',
@@ -997,6 +1249,15 @@ class DriverNode(Node):
                 and i >= YODA_CHECK_AFTER_STEP):  # the check step is finished: stop and look
             self.start_yoda_check()
             return
+        if PATH_TUNNEL_AFTER_STEP is not None and i >= PATH_TUNNEL_AFTER_STEP:
+            self.get_logger().info(f'Path step {PATH_TUNNEL_AFTER_STEP}/{len(PRESET_PATH)} done, '
+                                   f'at the tunnel: starting tunnel following')
+            self.cmd_vel_pub.publish(Twist())
+            self.destroy_timer(self.path_timer)
+            self.path_timer = None
+            self.in_mountain = True
+            self.enter_tunnel()  # front camera frames steer from the next one on
+            return
         if PATH_GRASS_AFTER_STEP is not None and i >= PATH_GRASS_AFTER_STEP:
             self.get_logger().info(f'Path step {PATH_GRASS_AFTER_STEP}/{len(PRESET_PATH)} done, '
                                    f'back to grass line following (mountain: kp '
@@ -1109,6 +1370,9 @@ class DriverNode(Node):
             pass
 
     def leave_offroad(self):
+        """End of the preset path, however it ends (PATH_GRASS_AFTER_STEP, grass lines found,
+        or the last step done): back to grass following, now watching for the tunnel."""
+        self.in_mountain = True
         if self.path_timer is not None:
             self.destroy_timer(self.path_timer)
             self.path_timer = None

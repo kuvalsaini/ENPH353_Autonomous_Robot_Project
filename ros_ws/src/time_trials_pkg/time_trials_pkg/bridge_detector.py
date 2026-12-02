@@ -73,27 +73,32 @@ def grass_mask(image):
                  (GRASS_H_MAX, GRASS_S_MAX, GRASS_V_MAX))
 
 
-def grass_centroid(image):
+def grass_centroid(image, band_top=None, band_bottom=None):
     """
+    @param band_top, band_bottom rows used (default BAND_TOP / BAND_BOTTOM)
     @return (cx, px, mask): column of the grass centroid in the band (None if
             fewer than MIN_GRASS_PX grass pixels), grass pixel count, full grass mask
     """
+    top = BAND_TOP if band_top is None else band_top
+    bottom = BAND_BOTTOM if band_bottom is None else band_bottom
     mask = grass_mask(image)
-    xs = np.nonzero(mask[BAND_TOP:BAND_BOTTOM])[1]
+    xs = np.nonzero(mask[top:bottom])[1]
     if len(xs) < MIN_GRASS_PX:
         return None, len(xs), mask
     return float(xs.mean()), len(xs), mask
 
 
-def draw_debug(image, cx, mask):
+def draw_debug(image, cx, mask, band_top=None, band_bottom=None):
     """Front camera view with the grass mask tinted green, the band, the centroid
     (red) and the image centre (white)."""
     view = image.copy()
     view[mask > 0] = (view[mask > 0] * 0.6 + np.array([0, 100, 0])).astype(np.uint8)
     view[water_mask(image) > 0] = (255, 0, 255)
     w = view.shape[1]
-    cv2.rectangle(view, (0, BAND_TOP), (w - 1, BAND_BOTTOM), (0, 255, 255), 2)
-    cv2.line(view, (w // 2, BAND_TOP - 20), (w // 2, BAND_BOTTOM + 20), (255, 255, 255), 1)
+    top = BAND_TOP if band_top is None else band_top
+    bottom = BAND_BOTTOM if band_bottom is None else band_bottom
+    cv2.rectangle(view, (0, top), (w - 1, bottom), (0, 255, 255), 2)
+    cv2.line(view, (w // 2, top - 20), (w // 2, bottom + 20), (255, 255, 255), 1)
     if cx is not None:
-        cv2.line(view, (int(cx), BAND_TOP - 20), (int(cx), BAND_BOTTOM + 20), (0, 0, 255), 4)
+        cv2.line(view, (int(cx), top - 20), (int(cx), bottom + 20), (0, 0, 255), 4)
     return view
