@@ -29,8 +29,9 @@ from time_trials_pkg.pid import PID
 TEAM = 'AlphaWlf'
 PASSWORD = 'multi21'
 START_TIMER_MSG = f'{TEAM},{PASSWORD},0,NA'   # the first message of a run (starts the timer)
-STOP_TIMER_MSG = f'{TEAM},{PASSWORD},-1,NA'   # the last one: sent when the run ends (DONE) or on
-                                              # Ctrl+C, so the next run's start isn't ignored
+STOP_TIMER_MSG = f'{TEAM},{PASSWORD},-1,NA'   # the last one: sent right after the last clue (or at
+                                              # the end of the run / on Ctrl+C if it never comes)
+LAST_CLUE = 8   # once this clue is submitted, stop the timer; no messages are sent after that
 
 READ_CLUES = True      # read clue boards with the CNNs and submit them to the score tracker
 SIDE_CAMERA_CLUES = True  # also read clue boards from the side cameras: the right one on the
@@ -38,8 +39,9 @@ SIDE_CAMERA_CLUES = True  # also read clue boards from the side cameras: the rig
 SHOW_SIDE_CAMERA = True   # show the side camera that's on in its own window
 # which camera reads each clue board (location number -> 'front' / 'right' / 'left').
 # A camera ignores boards assigned to another camera. Boards not listed here can be
-# read by any camera. (The left camera is on from the grass section onwards.)
-CLUE_CAMERAS = {1: 'front', 2: 'right', 3: 'front', 4: 'right', 5: 'left', 6: 'front',
+# read by any camera. Side cameras: right on the road, except left from clue 2 being submitted
+# until the robot drives into the roundabout (for clue 3); left from the grass section onwards.
+CLUE_CAMERAS = {1: 'front', 2: 'right', 3: 'left', 4: 'right', 5: 'left', 6: 'front',
                 7: 'left', 8: 'front'}
 START_STATE = 'FOLLOWING'  # 'FOLLOWING' = full run from the normal start (with sim reset),
                        # 'GRASS' = teleport to GRASS_SPAWN and start in grass mode,
@@ -417,6 +419,8 @@ class DriverNode(Node):
         self.checkpoint = 0  # last checkpoint reached this run (see CHECKPOINT_FILE)
         self.resume = self.declare_parameter('resume', False).value  # restarted by R: keep the timer
         self.timer_running = False  # we started the score timer and haven't stopped it yet
+        self.timer_stopped = False  # stopped it: send nothing more on /score_tracker
+        self.run_start = None       # sim time the timer was started (None after a respawn)
         self.respawn_requested = False
         if RESPAWN_ON_R:  # R in Gazebo (same topic the reset plugin and NPC nodes listen to)
             self.gz_node = GzNode()
@@ -520,6 +524,7 @@ class DriverNode(Node):
         self.keep_left_after = False  # after the roundabout turn: aim left of centre
         self.keep_left_until = None
         self.roundabout_clue_seen = False  # watching for the roundabout (clue 3, or time after clue 2)
+        self.clue3_camera_phase = 0  # 0: right camera on (road); 1: left on for clue 3; 2: done
         self.clue2_time = None  # when clue 2 was submitted
         self.width_peak = 0     # widest width band reading since the last width log
         self.width_log_time = 0.0
@@ -622,8 +627,17 @@ class DriverNode(Node):
 
     def submit_clues(self, submissions):
         for location, text in submissions:
+            if self.timer_stopped:
+                self.get_logger().info(f'Not submitting clue {location}: {text} (timer already stopped)')
+                continue
             self.score_pub.publish(String(data=f'{TEAM},{PASSWORD},{location},{text}'))
             self.get_logger().info(f'Submitted clue {location}: {text}')
+            if location == LAST_CLUE:
+                self.stop_score_timer()  # last clue in: the run's time is final
+            if location == 2 and self.clue3_camera_phase == 0:  # left camera for clue 3 (once)
+                self.clue3_camera_phase = 1  # set first: the swap below submits flushed readings
+                self.get_logger().info('Clue 2 in: left camera on, right off (for clue 3)')
+                self.use_side_camera('left')
             if location == ROUNDABOUT_AFTER_CLUE and not self.roundabout_clue_seen:
                 self.roundabout_clue_seen = True
                 self.get_logger().info('Now watching for the roundabout')
@@ -636,10 +650,13 @@ class DriverNode(Node):
     def start_run(self):
         self.start_timer.cancel()
         self.hold_timer.cancel()
+        if self.start_state != FOLLOWING:
+            self.clue3_camera_phase = 2  # starting past the road: no clue 3 camera swap
         if self.resume:
             self.get_logger().info('Respawned at a checkpoint: score timer left running')
         else:
             self.score_pub.publish(String(data=START_TIMER_MSG))
+            self.run_start = self.sim_now()
         self.timer_running = True
         if self.start_state == GRASS:
             self.get_logger().info('Timer started, starting in GRASS mode')
@@ -959,7 +976,9 @@ class DriverNode(Node):
         if self.timer_running:
             self.score_pub.publish(String(data=STOP_TIMER_MSG))
             self.timer_running = False
-            self.get_logger().info('Score timer stopped')
+            self.timer_stopped = True
+            took = '' if self.run_start is None else f': whole run took {self.sim_now() - self.run_start:.1f}s (sim time)'
+            self.get_logger().info(f'=== Score timer stopped{took} ===')
 
     def start_mountain_path(self):
         self.state = MOUNTAIN
@@ -1231,6 +1250,7 @@ class DriverNode(Node):
         """@param rearm_purple_2 restart the second purple line's arming (wait for the first
                line to leave the view). False when coming back from BRIDGE: it's already armed."""
         self.state = GRASS
+        self.clue3_camera_phase = 2  # past the road: no more clue 3 camera swaps
         self.use_side_camera('left')  # grass section: right camera off, left camera on
         self.grass_detector = grass_detector.GrassDetector()  # start with a full search
         self.grass_pid.reset()
@@ -1733,6 +1753,10 @@ class DriverNode(Node):
             cv2.destroyWindow('motion')
         except cv2.error:
             pass
+        if self.clue3_camera_phase == 1:  # into the roundabout: right camera back for clue 4
+            self.clue3_camera_phase = 2
+            self.get_logger().info('Into the roundabout: right camera on, left off (for clue 4)')
+            self.use_side_camera('right')
         self.road_speed = ROUNDABOUT_SPEED
         self.get_logger().info(f'Leaving roundabout stop at {ROUNDABOUT_SPEED:.2f} m/s: '
                                f'{ROUNDABOUT_STRAIGHT_FRAMES} frames of normal following, then keeping left')
